@@ -156,21 +156,28 @@
                 await createTextureTable(user.username);
                 
                 const textureName = `texture_${Date.now()}`;
-                const chunkSize = 32000;
+                const chunkSize = 30000; // Reduced chunk size
                 const chunks = [];
                 for (let i = 0; i < base64Image.length; i += chunkSize) {
                     chunks.push(base64Image.slice(i, i + chunkSize));
                 }
                 
                 for (let i = 0; i < chunks.length; i++) {
-                    const query = `INSERT INTO texture_${user.username} (name, chunk, chunkOrder) VALUES ('${textureName}', '${chunks[i]}', ${i})`;
-                    await fetch('/api/v1/sql/?' + new URLSearchParams({sql: query}));
+                    const query = `INSERT INTO texture_${user.username} (name, chunk, chunkOrder) VALUES (?, ?, ?)`;
+                    const params = [textureName, chunks[i], i];
+                    await executeSqlWithParams(query, params);
                 }
                 
                 loadGallery();
             } catch (error) {
                 console.error('Error uploading texture:', error);
             }
+        }
+
+        async function executeSqlWithParams(query, params) {
+            const encodedParams = params.map(p => encodeURIComponent(p));
+            const url = `/api/v1/sql/?sql=${encodeURIComponent(query)}&${encodedParams.map((p, i) => `p${i}=${p}`).join('&')}`;
+            await fetch(url);
         }
 
         function blobToBase64(blob) {
@@ -192,9 +199,8 @@
             
             for (const row of result) {
                 const textureName = row.name;
-                const chunkQuery = `SELECT chunk FROM texture_${user.username} WHERE name = '${textureName}' ORDER BY chunkOrder`;
-                const chunkResponse = await fetch('/api/v1/sql/?' + new URLSearchParams({sql: chunkQuery}));
-                const chunkResult = await chunkResponse.json();
+                const chunkQuery = `SELECT chunk FROM texture_${user.username} WHERE name = ? ORDER BY chunkOrder`;
+                const chunkResult = await executeSqlWithParams(chunkQuery, [textureName]);
                 
                 const base64Image = chunkResult.map(chunk => chunk.chunk).join('');
                 const div = document.createElement('div');
