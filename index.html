@@ -124,7 +124,8 @@
         async function generateTexture() {
             const colorMode = document.getElementById('colorMode').value;
             const textureSize = document.getElementById('textureSize').value;
-            const description = document.getElementById('description').value;
+            let description = document.getElementById('description').value;
+            description += " 2D game sprite tile texture"; // Append the required text
             let size = textureSize;
             
             if (textureSize === 'custom') {
@@ -134,7 +135,7 @@
             }
             
             const seed = Date.now().toString();
-            const imageUrl = `/api/${description}_${size}_${colorMode}_${seed}`;
+            const imageUrl = `/api/${encodeURIComponent(description)}_${size}_${colorMode}_${seed}`;
             
             // Remove existing image
             const imageContainer = document.getElementById('imageContainer');
