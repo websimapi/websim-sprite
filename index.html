@@ -99,6 +99,17 @@
     .gallery-item .download {
         bottom: 0;
     }
+    .uploader-avatar {
+        position: absolute;
+        bottom: 5px;
+        right: 5px;
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background-size: cover;
+        background-position: center;
+        border: 1px solid #0f0;
+    }
     .pagination {
         margin-top: 15px;
         display: flex;
@@ -120,14 +131,18 @@
             <option value="32x32">32x32</option>
             <option value="64x64">64x64</option>
             <option value="128x128">128x128</option>
-            <option value="custom">Custom</option>
+            <option value="256x256">256x256</option>
+            <option value="512x512">512x512</option>
         </select>
-        <div id="customSizeInputs" style="display:none;">
-            <label for="customWidth">Width:</label>
-            <input type="number" id="customWidth" min="1" max="1024">
-            <label for="customHeight">Height:</label>
-            <input type="number" id="customHeight" min="1" max="1024">
-        </div>
+        <label for="colorMode">Color Mode:</label>
+        <select id="colorMode">
+            <option value="2">2-bit</option>
+            <option value="4">4-bit</option>
+            <option value="8">8-bit</option>
+            <option value="16">16-bit</option>
+            <option value="32">32-bit</option>
+            <option value="64">64-bit</option>
+        </select>
         <label for="description">Description:</label>
         <input type="text" id="description" placeholder="Enter sprite description">
         <button onclick="generateSprite()">Generate Sprite</button>
@@ -150,25 +165,18 @@
         const itemsPerPage = 25;
 
         async function createSpriteTable() {
-            const query = `CREATE TABLE IF NOT EXISTS sprite_api (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER)`;
+            const query = `CREATE TABLE IF NOT EXISTS sprite_api (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER, avatar_url TEXT)`;
             await executeSql(query);
         }
 
         async function generateSprite() {
             const spriteSize = document.getElementById('spriteSize').value;
+            const colorMode = document.getElementById('colorMode').value;
             let description = document.getElementById('description').value;
-            description += " 2D game sprite";
-            let size = spriteSize;
-            
-            if (spriteSize === 'custom') {
-                const width = document.getElementById('customWidth').value;
-                const height = document.getElementById('customHeight').value;
-                size = `${width}x${height}`;
-            }
-            
+            description += ` 2D game sprite ${colorMode}-bit color`;
             const seed = Date.now().toString();
             const background = Math.random() < 0.5 ? 'transparent' : 'white';
-            const imageUrl = `/api/${encodeURIComponent(description)}_${size}_${background}_${seed}`;
+            const imageUrl = `/api/${encodeURIComponent(description)}_${spriteSize}_${background}_${seed}`;
             
             const imageContainer = document.getElementById('imageContainer');
             imageContainer.innerHTML = '';
@@ -185,7 +193,7 @@
                 img.onload = resolve;
             });
 
-            const [width, height] = size.split('x').map(Number);
+            const [width, height] = spriteSize.split('x').map(Number);
             img.width = width;
             img.height = height;
 
@@ -283,8 +291,11 @@
             
             try {
                 showUploadStatus('Uploading sprite...', 'info');
+                const user = await getCurrentUser();
+                const avatarUrl = user.avatar_url || 'default-avatar.png';
+                
                 for (let i = 0; i < chunks.length; i++) {
-                    const query = `INSERT INTO sprite_api (name, chunk, chunkOrder) VALUES ('${spriteName}', '${chunks[i]}', ${i})`;
+                    const query = `INSERT INTO sprite_api (name, chunk, chunkOrder, avatar_url) VALUES ('${spriteName}', '${chunks[i]}', ${i}, '${avatarUrl}')`;
                     await executeSql(query);
                 }
                 console.log('Sprite uploaded successfully');
@@ -319,11 +330,12 @@
         async function loadGallery() {
             const gallery = document.getElementById('gallery');
             gallery.innerHTML = '';
-            const query = `SELECT DISTINCT name FROM sprite_api ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
+            const query = `SELECT DISTINCT name, avatar_url FROM sprite_api ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
             const result = await executeSql(query);
             
             for (const row of result) {
                 const spriteName = row.name;
+                const avatarUrl = row.avatar_url;
                 const chunkQuery = `SELECT chunk FROM sprite_api WHERE name = '${spriteName}' ORDER BY chunkOrder`;
                 const chunkResult = await executeSql(chunkQuery);
                 
@@ -348,7 +360,12 @@
                 downloadBtn.className = 'download';
                 downloadBtn.onclick = () => downloadGallerySprite(base64Image, spriteName);
                 
+                const avatarDiv = document.createElement('div');
+                avatarDiv.className = 'uploader-avatar';
+                avatarDiv.style.backgroundImage = `url(${avatarUrl})`;
+                
                 div.appendChild(downloadBtn);
+                div.appendChild(avatarDiv);
                 gallery.appendChild(div);
             }
             
@@ -440,6 +457,11 @@
             } catch (error) {
                 console.error('Error deleting failed upload:', error);
             }
+        }
+
+        async function getCurrentUser() {
+            const response = await fetch('/api/current-user');
+            return await response.json();
         }
 
         function loadGoogleFont() {
