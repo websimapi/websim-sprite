@@ -39,8 +39,8 @@
         box-sizing: border-box;
     }
     button {
-        font-size: 12px;
-        padding: 5px 10px;
+        font-size: 10px;
+        padding: 5px 8px;
         background-color: #000;
         color: #0f0;
         border: 2px solid #0f0;
@@ -150,6 +150,8 @@
         </div>
         <label for="description">Description:</label>
         <input type="text" id="description" placeholder="Enter texture description">
+        <label for="backgroundRepeats">Background Repeats:</label>
+        <input type="number" id="backgroundRepeats" min="1" max="10" value="1">
         <button onclick="generateTexture()">Generate Texture</button>
     </div>
     <div id="imageContainer"></div>
@@ -179,7 +181,7 @@
             const colorMode = document.getElementById('colorMode').value;
             const textureSize = document.getElementById('textureSize').value;
             let description = document.getElementById('description').value;
-            description += " 2D game sprite tile texture"; // Append the required text
+            description += " 2D game sprite tile texture"; 
             let size = textureSize;
             
             if (textureSize === 'custom') {
@@ -191,11 +193,9 @@
             const seed = Date.now().toString();
             const imageUrl = `/api/${encodeURIComponent(description)}_${size}_${colorMode}_${seed}`;
             
-            // Remove existing image
             const imageContainer = document.getElementById('imageContainer');
             imageContainer.innerHTML = '';
             
-            // Create and add new image
             const img = document.createElement('img');
             img.id = 'generatedImage';
             img.alt = 'Generated Texture';
@@ -262,7 +262,7 @@
             
             const base64Image = canvas.toDataURL('image/png').split(',')[1];
             const textureName = `texture_${Date.now()}`;
-            const chunkSize = 30000; // Reduced chunk size
+            const chunkSize = 30000; 
             const chunks = [];
             
             for (let i = 0; i < base64Image.length; i += chunkSize) {
@@ -314,7 +314,10 @@
                 const viewAsBackgroundBtn = document.createElement('button');
                 viewAsBackgroundBtn.textContent = 'View as Background';
                 viewAsBackgroundBtn.className = 'view-background';
-                viewAsBackgroundBtn.onclick = () => setBackgroundImage(`data:image/png;base64,${base64Image}`);
+                viewAsBackgroundBtn.onclick = () => {
+                    const repeats = document.getElementById('backgroundRepeats').value;
+                    setBackgroundImage(`data:image/png;base64,${base64Image}`, parseInt(repeats));
+                };
                 
                 const downloadBtn = document.createElement('button');
                 downloadBtn.textContent = 'Download';
@@ -351,10 +354,17 @@
             loadGallery();
         }
 
-        function setBackgroundImage(imageUrl) {
+        function setBackgroundImage(imageUrl, repeats = 1) {
             document.body.style.backgroundImage = `url(${imageUrl})`;
             document.body.style.backgroundRepeat = 'repeat';
-            document.body.style.backgroundSize = 'auto';
+            
+            if (repeats === 1) {
+                document.body.style.backgroundSize = 'auto';
+            } else {
+                const size = 100 / repeats;
+                document.body.style.backgroundSize = `${size}% ${size}%`;
+            }
+            
             document.getElementById('resetBackgroundButton').style.display = 'inline-block';
         }
 
@@ -375,6 +385,11 @@
             loadGoogleFont();
             await createTextureTable();
             loadGallery();
+        };
+
+        document.getElementById('viewAsBackgroundButton').onclick = function() {
+            const repeats = document.getElementById('backgroundRepeats').value;
+            setBackgroundImage(currentTexture, parseInt(repeats));
         };
     </script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
