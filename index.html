@@ -19,6 +19,7 @@
         text-align: center;
     }
     .controls {
+        max-width: 300px;
         background-color: #222;
         border: 2px solid #0f0;
         box-shadow: 0 0 10px #0f0;
@@ -26,7 +27,6 @@
         padding: 15px;
         margin-bottom: 15px;
         width: 100%;
-        max-width: 350px;
     }
     select, input, button {
         font-family: 'Press Start 2P', cursive;
@@ -39,8 +39,9 @@
         box-sizing: border-box;
     }
     button {
-        font-size: 8px;
-        padding: 4px 6px;
+        font-size: 10px;
+        padding: 5px 8px;
+        margin: 3px 0;
         background-color: #000;
         color: #0f0;
         border: 2px solid #0f0;
@@ -125,6 +126,23 @@
         z-index: 1000;
         font-size: 8px;
     }
+    #frameSelector, #animationPreview {
+        background-color: #222;
+        border: 2px solid #0f0;
+        box-shadow: 0 0 10px #0f0;
+        border-radius: 8px;
+        padding: 15px;
+        margin-bottom: 15px;
+        width: 100%;
+        max-width: 350px;
+    }
+    #frameSelectorCanvas, #previewCanvas {
+        max-width: 100%;
+        height: auto;
+        border: 2px solid #0f0;
+        box-shadow: 0 0 10px #0f0;
+        margin-top: 15px;
+    }
 </style>
 </head>
 <body>
@@ -163,6 +181,19 @@
         <input type="number" id="backgroundRepeats" min="1" max="10" value="1">
         <button onclick="generateSpriteSheet()">Generate Sprite Sheet</button>
     </div>
+    <div id="frameSelector" style="display:none;">
+        <h3>Frame Selector</h3>
+        <canvas id="frameSelectorCanvas"></canvas>
+        <div>
+            <button onclick="selectPreviousFrame()">Previous Frame</button>
+            <button onclick="selectNextFrame()">Next Frame</button>
+        </div>
+        <button onclick="previewAnimation()">Preview Animation</button>
+    </div>
+    <div id="animationPreview" style="display:none;">
+        <h3>Animation Preview</h3>
+        <canvas id="previewCanvas"></canvas>
+    </div>
     <div id="imageContainer"></div>
     <div id="currentImageButtons" style="display:none;">
         <button id="uploadButton" onclick="uploadSpriteSheet()">Upload to Gallery</button>
@@ -180,6 +211,8 @@
         let currentSpriteSheet;
         let currentPage = 1;
         const itemsPerPage = 25;
+        let selectedFrames = [];
+        let currentFrameIndex = 0;
 
         async function createSpriteSheetTable() {
             const query = `CREATE TABLE IF NOT EXISTS spritesheet_api (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER)`;
@@ -225,6 +258,8 @@
 
             document.getElementById('currentImageButtons').style.display = 'block';
             currentSpriteSheet = img.src;
+
+            highlightFrames();
         }
 
         document.getElementById('spriteSize').addEventListener('change', function(e) {
@@ -382,6 +417,54 @@
             if (currentPage > totalPages) currentPage = totalPages;
             
             loadGallery();
+        }
+
+        function highlightFrames() {
+            const img = document.getElementById('generatedImage');
+            const canvas = document.getElementById('frameSelectorCanvas');
+            const ctx = canvas.getContext('2d');
+            const frameCount = parseInt(document.getElementById('frames').value);
+            const frameWidth = img.width / frameCount;
+            
+            canvas.width = img.width;
+            canvas.height = img.height;
+            ctx.drawImage(img, 0, 0);
+            
+            ctx.strokeStyle = '#00ff00';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(currentFrameIndex * frameWidth, 0, frameWidth, img.height);
+            
+            document.getElementById('frameSelector').style.display = 'block';
+        }
+
+        function selectPreviousFrame() {
+            currentFrameIndex = (currentFrameIndex - 1 + parseInt(document.getElementById('frames').value)) % parseInt(document.getElementById('frames').value);
+            highlightFrames();
+        }
+
+        function selectNextFrame() {
+            currentFrameIndex = (currentFrameIndex + 1) % parseInt(document.getElementById('frames').value);
+            highlightFrames();
+        }
+
+        function previewAnimation() {
+            const img = document.getElementById('generatedImage');
+            const canvas = document.getElementById('previewCanvas');
+            const ctx = canvas.getContext('2d');
+            const frameCount = parseInt(document.getElementById('frames').value);
+            const frameWidth = img.width / frameCount;
+            
+            canvas.width = frameWidth;
+            canvas.height = img.height;
+            
+            document.getElementById('animationPreview').style.display = 'block';
+            
+            let currentFrame = 0;
+            setInterval(() => {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, currentFrame * frameWidth, 0, frameWidth, img.height, 0, 0, frameWidth, img.height);
+                currentFrame = (currentFrame + 1) % frameCount;
+            }, 200);
         }
 
         function setBackgroundAnimation(imageUrl, repeats = 1) {
