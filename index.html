@@ -295,7 +295,7 @@
                 const avatarUrl = user.avatar_url || 'default-avatar.png';
                 
                 for (let i = 0; i < chunks.length; i++) {
-                    const query = `INSERT INTO sprite_api (name, chunk, chunkOrder, avatar_url) VALUES ('${spriteName}', '${chunks[i]}', ${i}, '${avatarUrl}')`;
+                    const query = `INSERT INTO sprite_api (name, chunk, chunkOrder, avatar_url) VALUES ('${spriteName}', '${chunks[i]}', ${i}, ${i === chunks.length - 1 ? `'${avatarUrl}'` : 'NULL'})`;
                     await executeSql(query);
                 }
                 console.log('Sprite uploaded successfully');
@@ -330,7 +330,7 @@
         async function loadGallery() {
             const gallery = document.getElementById('gallery');
             gallery.innerHTML = '';
-            const query = `SELECT DISTINCT name, avatar_url FROM sprite_api ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
+            const query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url FROM sprite_api GROUP BY name ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
             const result = await executeSql(query);
             
             for (const row of result) {
