@@ -171,6 +171,26 @@
         <button onclick="changePage(1)">Next</button>
     </div>
     <script>
+        async function executeSql(query) {
+            try {
+                const response = await fetch('/api/v1/sql', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ query }),
+                });
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const result = await response.json();
+                return result;
+            } catch (error) {
+                console.error('Error executing SQL query:', error);
+                throw error;
+            }
+        }
+        
         let currentSprite;
         let currentPage = 1;
         const itemsPerPage = 25;
@@ -178,8 +198,14 @@
         let currentSearchTerm = '';
 
         async function createSpriteTable() {
-            const query = `CREATE TABLE IF NOT EXISTS sprite_api (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER, avatar_url TEXT, seed TEXT)`;
-            await executeSql(query);
+            try {
+                const query = `CREATE TABLE IF NOT EXISTS sprite_api (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER, avatar_url TEXT, seed TEXT)`;
+                await executeSql(query);
+                console.log('Sprite table created or already exists');
+            } catch (error) {
+                console.error('Error creating sprite table:', error);
+                throw error;
+            }
         }
 
         async function generateSprite() {
@@ -497,9 +523,14 @@
         }
 
         window.onload = async function() {
-            loadGoogleFont();
-            await createSpriteTable();
-            loadGallery();
+            try {
+                loadGoogleFont();
+                await createSpriteTable();
+                await loadGallery();
+            } catch (error) {
+                console.error('Error during initialization:', error);
+                showUploadStatus('Error initializing the application. Please try reloading the page.', 'error');
+            }
         };
 
         function loadGoogleFont() {
