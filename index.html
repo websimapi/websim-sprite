@@ -81,7 +81,7 @@
         <br>
         <button onclick="generateTexture()">Generate Texture</button>
     </div>
-    <img id="generatedImage" alt="Generated Texture" style="display:none;">
+    <img id="generatedImage" alt="Generated Texture" style="display:none;" crossorigin="anonymous">
     <button id="downloadButton" style="display:none;" onclick="downloadTexture()">Download Texture</button>
     <button id="uploadButton" style="display:none;" onclick="uploadTexture()">Upload to Gallery</button>
     <h2>Texture Gallery</h2>
@@ -139,29 +139,34 @@
 
         function uploadTexture() {
             const img = document.getElementById('generatedImage');
-            const canvas = document.createElement('canvas');
-            const ctx = canvas.getContext('2d');
-            canvas.width = img.width;
-            canvas.height = img.height;
-            ctx.drawImage(img, 0, 0);
-            const base64Image = canvas.toDataURL('image/png').split(',')[1];
-            
-            const chunkSize = 32000;
-            const chunks = [];
-            for (let i = 0; i < base64Image.length; i += chunkSize) {
-                chunks.push(base64Image.slice(i, i + chunkSize));
-            }
-            
-            const tableName = `texture_${Date.now()}`;
-            db.run(`CREATE TABLE ${tableName} (id INTEGER PRIMARY KEY AUTOINCREMENT, chunk TEXT, chunkOrder INTEGER)`);
-            
-            chunks.forEach((chunk, index) => {
-                db.run(`INSERT INTO ${tableName} (chunk, chunkOrder) VALUES (?, ?)`, [chunk, index]);
-            });
-            
-            db.run("INSERT INTO textures (name, chunk, chunkOrder) VALUES (?, ?, ?)", [tableName, chunks[0], 0]);
-            
-            loadGallery();
+            fetch(img.src)
+                .then(response => response.blob())
+                .then(blob => new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onloadend = () => resolve(reader.result);
+                    reader.onerror = reject;
+                    reader.readAsDataURL(blob);
+                }))
+                .then(base64Image => {
+                    base64Image = base64Image.split(',')[1]; // Remove the data URL prefix
+                    const chunkSize = 32000;
+                    const chunks = [];
+                    for (let i = 0; i < base64Image.length; i += chunkSize) {
+                        chunks.push(base64Image.slice(i, i + chunkSize));
+                    }
+                    
+                    const tableName = `texture_${Date.now()}`;
+                    db.run(`CREATE TABLE ${tableName} (id INTEGER PRIMARY KEY AUTOINCREMENT, chunk TEXT, chunkOrder INTEGER)`);
+                    
+                    chunks.forEach((chunk, index) => {
+                        db.run(`INSERT INTO ${tableName} (chunk, chunkOrder) VALUES (?, ?)`, [chunk, index]);
+                    });
+                    
+                    db.run("INSERT INTO textures (name, chunk, chunkOrder) VALUES (?, ?, ?)", [tableName, chunks[0], 0]);
+                    
+                    loadGallery();
+                })
+                .catch(error => console.error('Error uploading texture:', error));
         }
 
         function loadGallery() {
