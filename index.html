@@ -332,7 +332,7 @@
             const description = document.getElementById('description').value;
             const user = await window.websim.getUser();
             const spriteName = `${user.avatar_url}_${description}`.replace(/[^a-zA-Z0-9]/g, '_');
-            const chunkSize = 500000; // Increased chunk size
+            const chunkSize = 500000;
             const chunks = [];
             
             for (let i = 0; i < base64Image.length; i += chunkSize) {
@@ -357,7 +357,7 @@
 
                 console.log('Sprite uploaded successfully');
                 showUploadStatus('Sprite uploaded successfully!', 'success');
-                currentPage = 1; // Reset to first page after upload
+                currentPage = 1;
                 loadGallery();
             } catch (error) {
                 console.error('Error uploading sprite:', error);
