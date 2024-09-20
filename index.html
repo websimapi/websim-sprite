@@ -195,9 +195,18 @@
             const searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
             let query;
             if (searchTerm) {
-                query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed FROM sprite_api WHERE LOWER(name) LIKE '%${searchTerm}%' GROUP BY name, seed ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
+                query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed, MAX(id) as latest_id
+                         FROM sprite_api 
+                         WHERE LOWER(name) LIKE '%${searchTerm}%' 
+                         GROUP BY name, seed 
+                         ORDER BY latest_id DESC 
+                         LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
             } else {
-                query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed FROM sprite_api GROUP BY name, seed ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
+                query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed, MAX(id) as latest_id
+                         FROM sprite_api 
+                         GROUP BY name, seed 
+                         ORDER BY latest_id DESC 
+                         LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
             }
             const result = await executeSql(query);
             
@@ -498,6 +507,15 @@
                 currentPage--;
                 await loadGallery();
             }
+        }
+
+        function downloadGallerySprite(base64Image, spriteName) {
+            const link = document.createElement('a');
+            link.href = `data:image/png;base64,${base64Image}`;
+            link.download = `${spriteName}.png`;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
         }
 
         window.onload = async function() {
