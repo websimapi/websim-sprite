@@ -189,6 +189,7 @@
         let itemsPerPage = 5;
         let totalItems = 0;
         let currentFilters = {};
+        let currentSeed;
 
         async function storeImageInCache(spriteName, seed, base64Image) {
             const cacheKey = `sprite_${spriteName}_${seed}`;
@@ -244,69 +245,100 @@
         }
 
         async function generateSprite() {
-            try {
-                const spriteSize = document.getElementById('spriteSize').value;
-                const colorMode = document.getElementById('colorMode').value;
-                let description = document.getElementById('description').value;
-                description += ` 2D game sprite ${colorMode}-bit color`;
-                const currentSeed = Date.now().toString();
-                const background = Math.random() < 0.5 ? 'transparent' : 'white';
-                const imageUrl = `/api/${encodeURIComponent(description)}_${spriteSize}_${background}_${currentSeed}`;
-                
-                const imageContainer = document.getElementById('imageContainer');
-                imageContainer.innerHTML = '';
-                
-                const img = document.createElement('img');
-                img.id = 'generatedImage';
-                img.alt = 'Generated Sprite';
-                img.style.display = 'block';
-                img.crossOrigin = 'anonymous';
-                
-                await loadImageWithTimeout(img, imageUrl);
-                
-                const [width, height] = spriteSize.split('x').map(Number);
-                img.width = width;
-                img.height = height;
-                
-                imageContainer.appendChild(img);
-
-                convertBackgroundToTransparent(img);
-
-                document.getElementById('currentImageButtons').style.display = 'block';
-                currentSprite = img.src;
-            } catch (error) {
-                console.error('Error generating sprite:', error);
-                showErrorMessage('Error generating sprite. Please try again.');
-            }
-        }
-
-        function loadImageWithTimeout(img, url, timeout = 30000) {
-            return new Promise((resolve, reject) => {
-                const timer = setTimeout(() => {
-                    reject(new Error('Image loading timed out'));
-                }, timeout);
-
-                img.onload = () => {
-                    clearTimeout(timer);
-                    resolve();
-                };
-
-                img.onerror = () => {
-                    clearTimeout(timer);
-                    reject(new Error('Failed to load image'));
-                };
-
-                img.src = url;
+            const spriteSize = document.getElementById('spriteSize').value;
+            const colorMode = document.getElementById('colorMode').value;
+            let description = document.getElementById('description').value;
+            description += ` 2D game sprite ${colorMode}-bit color`;
+            currentSeed = Date.now().toString();
+            const background = Math.random() < 0.5 ? 'transparent' : 'white';
+            const imageUrl = `/api/${encodeURIComponent(description)}_${spriteSize}_${background}_${currentSeed}`;
+            
+            const imageContainer = document.getElementById('imageContainer');
+            imageContainer.innerHTML = '';
+            
+            const img = document.createElement('img');
+            img.id = 'generatedImage';
+            img.alt = 'Generated Sprite';
+            img.style.display = 'block';
+            img.crossOrigin = 'anonymous';
+            img.src = imageUrl;
+            imageContainer.appendChild(img);
+            
+            await new Promise((resolve) => {
+                img.onload = resolve;
             });
+
+            const [width, height] = spriteSize.split('x').map(Number);
+            img.width = width;
+            img.height = height;
+
+            convertBackgroundToTransparent(img);
+
+            document.getElementById('currentImageButtons').style.display = 'block';
+            currentSprite = img.src;
         }
 
-        function showErrorMessage(message) {
-            const errorDiv = document.createElement('div');
-            errorDiv.textContent = message;
-            errorDiv.style.color = 'red';
-            errorDiv.style.marginTop = '10px';
-            errorDiv.style.textAlign = 'center';
-            document.getElementById('imageContainer').appendChild(errorDiv);
+        function detectBackgroundColor(ctx, width, height) {
+            const edgePixels = new Map();
+            const imageData = ctx.getImageData(0, 0, width, height);
+            const data = imageData.data;
+
+            for (let x = 0; x < width; x++) {
+                addPixelToMap(data, (x + 0 * width) * 4, edgePixels);
+                addPixelToMap(data, (x + (height - 1) * width) * 4, edgePixels);
+            }
+            for (let y = 1; y < height - 1; y++) {
+                addPixelToMap(data, (0 + y * width) * 4, edgePixels);
+                addPixelToMap(data, ((width - 1) + y * width) * 4, edgePixels);
+            }
+
+            let maxCount = 0;
+            let backgroundColor = null;
+            for (const [color, count] of edgePixels.entries()) {
+                if (count > maxCount) {
+                    maxCount = count;
+                    backgroundColor = color;
+                }
+            }
+
+            return backgroundColor ? backgroundColor.split(',').map(Number) : null;
+        }
+
+        function addPixelToMap(data, i, edgePixels) {
+            const color = `${data[i]},${data[i+1]},${data[i+2]}`;
+            const count = (edgePixels.get(color) || 0) + 1;
+            edgePixels.set(color, count);
+        }
+
+        function convertBackgroundToTransparent(img, backgroundColor) {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            canvas.width = img.width;
+            canvas.height = img.height;
+            ctx.drawImage(img, 0, 0, img.width, img.height);
+
+            if (!backgroundColor) {
+                backgroundColor = detectBackgroundColor(ctx, img.width, img.height);
+            }
+
+            if (backgroundColor) {
+                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                const data = imageData.data;
+                const tolerance = 10;
+
+                for (let i = 0; i < data.length; i += 4) {
+                    if (
+                        Math.abs(data[i] - backgroundColor[0]) <= tolerance &&
+                        Math.abs(data[i + 1] - backgroundColor[1]) <= tolerance &&
+                        Math.abs(data[i + 2] - backgroundColor[2]) <= tolerance
+                    ) {
+                        data[i + 3] = 0;
+                    }
+                }
+                ctx.putImageData(imageData, 0, 0);
+            }
+
+            img.src = canvas.toDataURL('image/png');
         }
 
         async function uploadSprite() {
@@ -350,7 +382,7 @@
                 loadGallery();
             } catch (error) {
                 console.error('Error uploading sprite:', error);
-                showUploadStatus('Error uploading sprite. Please try again.', 'error');
+                showUploadStatus(`Error uploading sprite: ${error.message}`, 'error');
             }
         }
 
@@ -382,6 +414,8 @@
                 statusDiv.style.fontFamily = "'Press Start 2P', cursive";
                 statusDiv.style.fontSize = '12px';
                 statusDiv.style.zIndex = '1000';
+                statusDiv.style.maxWidth = '80%';
+                statusDiv.style.wordWrap = 'break-word';
                 document.body.appendChild(statusDiv);
             }
             
@@ -391,9 +425,13 @@
             status.style.color = '#ffffff';
             status.style.display = 'block';
             
-            setTimeout(() => {
-                status.style.display = 'none';
-            }, 3000);
+            if (type === 'error') {
+                status.style.display = 'block';
+            } else {
+                setTimeout(() => {
+                    status.style.display = 'none';
+                }, 3000);
+            }
         }
 
         async function displayGalleryItems(result, append = false) {
