@@ -1,0 +1,185 @@
+<html><head><base href="https://websim.ai"/>
+<title>Tile Texture Generator</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+    body {
+        font-family: Arial, sans-serif;
+        background-color: #f0f0f0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        padding: 20px;
+    }
+    h1 {
+        color: #333;
+    }
+    .controls {
+        background-color: #fff;
+        border-radius: 8px;
+        padding: 20px;
+        margin-bottom: 20px;
+        box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    select, input, button {
+        margin: 10px 0;
+        padding: 5px;
+    }
+    #generatedImage {
+        max-width: 100%;
+        height: auto;
+        border: 2px solid #333;
+        margin-top: 20px;
+    }
+    .gallery {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        gap: 10px;
+        margin-top: 20px;
+    }
+    .gallery img {
+        width: 100px;
+        height: 100px;
+        object-fit: cover;
+        border: 1px solid #ddd;
+        border-radius: 4px;
+    }
+</style>
+</head>
+<body>
+    <h1>Tile Texture Generator</h1>
+    <div class="controls">
+        <label for="colorMode">Color Mode:</label>
+        <select id="colorMode">
+            <option value="8bit">8-bit</option>
+            <option value="16bit">16-bit</option>
+            <option value="32bit">32-bit</option>
+            <option value="64bit">64-bit</option>
+            <option value="128bit">128-bit</option>
+        </select>
+        <br>
+        <label for="textureSize">Texture Size:</label>
+        <select id="textureSize">
+            <option value="8x8">8x8</option>
+            <option value="16x16">16x16</option>
+            <option value="32x32">32x32</option>
+            <option value="64x64">64x64</option>
+            <option value="128x128">128x128</option>
+            <option value="256x256">256x256</option>
+            <option value="custom">Custom</option>
+        </select>
+        <br>
+        <div id="customSizeInputs" style="display:none;">
+            <label for="customWidth">Width:</label>
+            <input type="number" id="customWidth" min="1" max="1024">
+            <label for="customHeight">Height:</label>
+            <input type="number" id="customHeight" min="1" max="1024">
+        </div>
+        <label for="description">Description:</label>
+        <input type="text" id="description" placeholder="Enter texture description">
+        <br>
+        <button onclick="generateTexture()">Generate Texture</button>
+    </div>
+    <img id="generatedImage" alt="Generated Texture" style="display:none;">
+    <button id="downloadButton" style="display:none;" onclick="downloadTexture()">Download Texture</button>
+    <button id="uploadButton" style="display:none;" onclick="uploadTexture()">Upload to Gallery</button>
+    <h2>Texture Gallery</h2>
+    <div id="gallery" class="gallery"></div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.6.2/sql-wasm.min.js"></script>
+    <script>
+        let db;
+        let currentTexture;
+
+        initSqlJs({ locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.6.2/${file}` }).then(function(SQL){
+            db = new SQL.Database();
+            db.run("CREATE TABLE IF NOT EXISTS textures (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER)");
+            loadGallery();
+        });
+
+        function generateTexture() {
+            const colorMode = document.getElementById('colorMode').value;
+            const textureSize = document.getElementById('textureSize').value;
+            const description = document.getElementById('description').value;
+            let size = textureSize;
+            
+            if (textureSize === 'custom') {
+                const width = document.getElementById('customWidth').value;
+                const height = document.getElementById('customHeight').value;
+                size = `${width}x${height}`;
+            }
+            
+            const imageUrl = `/api/${description}_${colorMode}_${size}`;
+            const img = document.getElementById('generatedImage');
+            img.src = imageUrl;
+            img.style.display = 'block';
+            document.getElementById('downloadButton').style.display = 'inline-block';
+            document.getElementById('uploadButton').style.display = 'inline-block';
+            currentTexture = imageUrl;
+        }
+
+        document.getElementById('textureSize').addEventListener('change', function(e) {
+            const customInputs = document.getElementById('customSizeInputs');
+            if (e.target.value === 'custom') {
+                customInputs.style.display = 'block';
+            } else {
+                customInputs.style.display = 'none';
+            }
+        });
+
+        function downloadTexture() {
+            const link = document.createElement('a');
+            link.href = currentTexture;
+            link.download = 'generated_texture.png';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function uploadTexture() {
+            const img = document.getElementById('generatedImage');
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = img.width;
+            canvas.height = img.height;
+            ctx.drawImage(img, 0, 0);
+            const base64Image = canvas.toDataURL('image/png').split(',')[1];
+            
+            const chunkSize = 32000;
+            const chunks = [];
+            for (let i = 0; i < base64Image.length; i += chunkSize) {
+                chunks.push(base64Image.slice(i, i + chunkSize));
+            }
+            
+            const tableName = `texture_${Date.now()}`;
+            db.run(`CREATE TABLE ${tableName} (id INTEGER PRIMARY KEY AUTOINCREMENT, chunk TEXT, chunkOrder INTEGER)`);
+            
+            chunks.forEach((chunk, index) => {
+                db.run(`INSERT INTO ${tableName} (chunk, chunkOrder) VALUES (?, ?)`, [chunk, index]);
+            });
+            
+            db.run("INSERT INTO textures (name, chunk, chunkOrder) VALUES (?, ?, ?)", [tableName, chunks[0], 0]);
+            
+            loadGallery();
+        }
+
+        function loadGallery() {
+            const gallery = document.getElementById('gallery');
+            gallery.innerHTML = '';
+            const textures = db.exec("SELECT name FROM textures");
+            if (textures[0]) {
+                textures[0].values.forEach(texture => {
+                    const chunks = db.exec(`SELECT chunk FROM ${texture[0]} ORDER BY chunkOrder`);
+                    const base64Image = chunks[0].values.map(chunk => chunk[0]).join('');
+                    const img = document.createElement('img');
+                    img.src = `data:image/png;base64,${base64Image}`;
+                    img.alt = "Uploaded Texture";
+                    gallery.appendChild(img);
+                });
+            }
+        }
+    </script>
+<script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
+</body>
+</html>
