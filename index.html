@@ -1,5 +1,5 @@
 <html><head><base href="https://websim.ai"/>
-<title>Retro Tile Texture Generator</title>
+<title>Retro Sprite Character Sheet Generator</title>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <style>
@@ -111,70 +111,25 @@
         margin: 0 5px;
         padding: 3px 6px;
     }
-    #resetBackgroundButton, #audioControl {
-        position: fixed;
-        z-index: 1000;
-        font-size: 8px;
-        width: auto;
-        padding: 5px 10px;
-    }
     #resetBackgroundButton {
+        position: fixed;
         top: 5px;
         right: 5px;
+        z-index: 1000;
+        font-size: 8px;
     }
     #audioControl {
+        position: fixed;
         bottom: 5px;
         right: 5px;
-    }
-    .toggle-switch {
-        display: inline-block;
-        position: relative;
-        width: 60px;
-        height: 34px;
-    }
-    .toggle-switch input {
-        opacity: 0;
-        width: 0;
-        height: 0;
-    }
-    .slider {
-        position: absolute;
-        cursor: pointer;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background-color: #000;
-        transition: .4s;
-        border: 2px solid #0f0;
-    }
-    .slider:before {
-        position: absolute;
-        content: "";
-        height: 26px;
-        width: 26px;
-        left: 2px;
-        bottom: 2px;
-        background-color: #0f0;
-        transition: .4s;
-    }
-    input:checked + .slider {
-        background-color: #000;
-    }
-    input:checked + .slider:before {
-        transform: translateX(26px);
-    }
-    .slider.round {
-        border-radius: 34px;
-    }
-    .slider.round:before {
-        border-radius: 50%;
+        z-index: 1000;
+        font-size: 8px;
     }
 </style>
 </head>
 <body>
-    <h1>Retro Tile Texture Generator</h1>
-    <button id="resetBackgroundButton" onclick="resetBackground()" style="display:none;">Reset BG</button>
+    <h1>Retro Sprite Character Sheet Generator</h1>
+    <button id="resetBackgroundButton" onclick="resetBackground()" style="display:none;">Reset Background</button>
     <div class="controls">
         <label for="colorMode">Color Mode:</label>
         <select id="colorMode">
@@ -184,14 +139,12 @@
             <option value="64bit">64-bit</option>
             <option value="128bit">128-bit</option>
         </select>
-        <label for="textureSize">Texture Size:</label>
-        <select id="textureSize">
-            <option value="8x8">8x8</option>
+        <label for="spriteSize">Sprite Size:</label>
+        <select id="spriteSize">
             <option value="16x16">16x16</option>
             <option value="32x32">32x32</option>
             <option value="64x64">64x64</option>
             <option value="128x128">128x128</option>
-            <option value="256x256">256x256</option>
             <option value="custom">Custom</option>
         </select>
         <div id="customSizeInputs" style="display:none;">
@@ -200,23 +153,22 @@
             <label for="customHeight">Height:</label>
             <input type="number" id="customHeight" min="1" max="1024">
         </div>
-        <label for="description">Description:</label>
-        <input type="text" id="description" placeholder="Enter texture description">
+        <label for="frames">Number of Frames:</label>
+        <input type="number" id="frames" min="1" max="16" value="4">
+        <label for="description">Character Description:</label>
+        <input type="text" id="description" placeholder="Enter character description">
+        <label for="animationDescription">Animation Description:</label>
+        <input type="text" id="animationDescription" placeholder="Describe the animation">
         <label for="backgroundRepeats">Background Repeats:</label>
         <input type="number" id="backgroundRepeats" min="1" max="10" value="1">
-        <label for="uploadScale">Upload Original Size:</label>
-        <label class="toggle-switch">
-            <input type="checkbox" id="uploadScale">
-            <span class="slider round"></span>
-        </label>
-        <button onclick="generateTexture()">Generate Texture</button>
+        <button onclick="generateSpriteSheet()">Generate Sprite Sheet</button>
     </div>
     <div id="imageContainer"></div>
     <div id="currentImageButtons" style="display:none;">
-        <button id="uploadButton" onclick="uploadTexture()">Upload to Gallery</button>
-        <button id="viewAsBackgroundButton" onclick="setBackgroundImage(currentTexture)">View as Background</button>
+        <button id="uploadButton" onclick="uploadSpriteSheet()">Upload to Gallery</button>
+        <button id="viewAsBackgroundButton" onclick="setBackgroundAnimation(currentSpriteSheet)">View as Animated Background</button>
     </div>
-    <h2>Texture Gallery</h2>
+    <h2>Sprite Sheet Gallery</h2>
     <div id="gallery" class="gallery"></div>
     <div class="pagination">
         <button onclick="changePage(-1)">Previous</button>
@@ -225,37 +177,39 @@
     </div>
     <button id="audioControl" onclick="toggleAudio()">Unmute</button>
     <script>
-        let currentTexture;
+        let currentSpriteSheet;
         let currentPage = 1;
         const itemsPerPage = 25;
 
-        async function createTextureTable() {
-            const query = `CREATE TABLE IF NOT EXISTS texture_api (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER)`;
+        async function createSpriteSheetTable() {
+            const query = `CREATE TABLE IF NOT EXISTS spritesheet_api (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER)`;
             await executeSql(query);
         }
 
-        async function generateTexture() {
+        async function generateSpriteSheet() {
             const colorMode = document.getElementById('colorMode').value;
-            const textureSize = document.getElementById('textureSize').value;
-            let description = document.getElementById('description').value;
-            description += " 2D game sprite tile texture"; 
-            let size = textureSize;
+            const spriteSize = document.getElementById('spriteSize').value;
+            const frames = document.getElementById('frames').value;
+            let characterDescription = document.getElementById('description').value;
+            let animationDescription = document.getElementById('animationDescription').value;
+            characterDescription += " 2D game sprite character sheet"; 
+            let size = spriteSize;
             
-            if (textureSize === 'custom') {
+            if (spriteSize === 'custom') {
                 const width = document.getElementById('customWidth').value;
                 const height = document.getElementById('customHeight').value;
                 size = `${width}x${height}`;
             }
             
             const seed = Date.now().toString();
-            const imageUrl = `/api/${encodeURIComponent(description)}_${size}_${colorMode}_${seed}`;
+            const imageUrl = `/api/${encodeURIComponent(characterDescription)}_${size}_${frames}frames_${colorMode}_${encodeURIComponent(animationDescription)}_${seed}`;
             
             const imageContainer = document.getElementById('imageContainer');
             imageContainer.innerHTML = '';
             
             const img = document.createElement('img');
             img.id = 'generatedImage';
-            img.alt = 'Generated Texture';
+            img.alt = 'Generated Sprite Sheet';
             img.style.display = 'block';
             img.crossOrigin = 'anonymous';
             img.src = imageUrl;
@@ -266,14 +220,14 @@
             });
 
             const [width, height] = size.split('x').map(Number);
-            img.width = width;
+            img.width = width * frames;
             img.height = height;
 
             document.getElementById('currentImageButtons').style.display = 'block';
-            currentTexture = img.src;
+            currentSpriteSheet = img.src;
         }
 
-        document.getElementById('textureSize').addEventListener('change', function(e) {
+        document.getElementById('spriteSize').addEventListener('change', function(e) {
             const customInputs = document.getElementById('customSizeInputs');
             if (e.target.value === 'custom') {
                 customInputs.style.display = 'block';
@@ -282,15 +236,15 @@
             }
         });
 
-        function downloadTexture(base64Image, textureName) {
+        function downloadSpriteSheet(base64Image, spriteName) {
             const popout = window.open('', '_blank', 'width=800,height=600');
             popout.document.write(`
                 <html>
                 <head>
-                    <title>Download Texture</title>
+                    <title>Download Sprite Sheet</title>
                 </head>
                 <body>
-                    <img src="data:image/png;base64,${base64Image}" alt="Texture">
+                    <img src="data:image/png;base64,${base64Image}" alt="Sprite Sheet">
                     <br>
                     <button id="downloadBtn">Download</button>
                 </body>
@@ -302,31 +256,23 @@
                 document.getElementById('downloadBtn').addEventListener('click', function() {
                     const link = document.createElement('a');
                     link.href = "data:image/png;base64,${base64Image}";
-                    link.download = "${textureName}.png";
+                    link.download = "${spriteName}.png";
                     link.click();
                 });
             `;
             popout.document.body.appendChild(script);
         }
 
-        async function uploadTexture() {
+        async function uploadSpriteSheet() {
             const img = document.getElementById('generatedImage');
             const canvas = document.createElement('canvas');
             const ctx = canvas.getContext('2d');
-            const uploadOriginalSize = document.getElementById('uploadScale').checked;
-            
-            if (uploadOriginalSize) {
-                canvas.width = img.naturalWidth;
-                canvas.height = img.naturalHeight;
-            } else {
-                canvas.width = img.width;
-                canvas.height = img.height;
-            }
-            
-            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            canvas.width = img.width;
+            canvas.height = img.height;
+            ctx.drawImage(img, 0, 0, img.width, img.height);
             
             const base64Image = canvas.toDataURL('image/png').split(',')[1];
-            const textureName = `texture_${Date.now()}`;
+            const spriteName = `spritesheet_${Date.now()}`;
             const chunkSize = 30000; 
             const chunks = [];
             
@@ -335,24 +281,24 @@
             }
             
             try {
-                showUploadStatus('Uploading texture...', 'info');
+                showUploadStatus('Uploading sprite sheet...', 'info');
                 for (let i = 0; i < chunks.length; i++) {
-                    const query = `INSERT INTO texture_api (name, chunk, chunkOrder) VALUES ('${textureName}', '${chunks[i]}', ${i})`;
+                    const query = `INSERT INTO spritesheet_api (name, chunk, chunkOrder) VALUES ('${spriteName}', '${chunks[i]}', ${i})`;
                     await executeSql(query);
                 }
-                console.log('Texture uploaded successfully');
-                showUploadStatus('Texture uploaded successfully!', 'success');
+                console.log('Sprite sheet uploaded successfully');
+                showUploadStatus('Sprite sheet uploaded successfully!', 'success');
                 loadGallery();
             } catch (error) {
-                console.error('Error uploading texture:', error);
-                showUploadStatus('Error uploading texture. Please try again.', 'error');
-                await deleteFailedUpload(textureName);
+                console.error('Error uploading sprite sheet:', error);
+                showUploadStatus('Error uploading sprite sheet. Please try again.', 'error');
+                await deleteFailedUpload(spriteName);
             }
         }
 
-        async function deleteFailedUpload(textureName) {
+        async function deleteFailedUpload(spriteName) {
             try {
-                const query = `DELETE FROM texture_api WHERE name = '${textureName}'`;
+                const query = `DELETE FROM spritesheet_api WHERE name = '${spriteName}'`;
                 await executeSql(query);
                 console.log('Failed upload deleted from database');
             } catch (error) {
@@ -382,12 +328,12 @@
         async function loadGallery() {
             const gallery = document.getElementById('gallery');
             gallery.innerHTML = '';
-            const query = `SELECT DISTINCT name FROM texture_api ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
+            const query = `SELECT DISTINCT name FROM spritesheet_api ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
             const result = await executeSql(query);
             
             for (const row of result) {
-                const textureName = row.name;
-                const chunkQuery = `SELECT chunk FROM texture_api WHERE name = '${textureName}' ORDER BY chunkOrder`;
+                const spriteName = row.name;
+                const chunkQuery = `SELECT chunk FROM spritesheet_api WHERE name = '${spriteName}' ORDER BY chunkOrder`;
                 const chunkResult = await executeSql(chunkQuery);
                 
                 const base64Image = chunkResult.map(chunk => chunk.chunk).join('');
@@ -396,17 +342,17 @@
                 div.style.backgroundImage = `url(data:image/png;base64,${base64Image})`;
                 
                 const viewAsBackgroundBtn = document.createElement('button');
-                viewAsBackgroundBtn.textContent = 'View as Background';
+                viewAsBackgroundBtn.textContent = 'Animate as Background';
                 viewAsBackgroundBtn.className = 'view-background';
                 viewAsBackgroundBtn.onclick = () => {
                     const repeats = document.getElementById('backgroundRepeats').value;
-                    setBackgroundImage(`data:image/png;base64,${base64Image}`, parseInt(repeats));
+                    setBackgroundAnimation(`data:image/png;base64,${base64Image}`, parseInt(repeats));
                 };
                 
                 const downloadBtn = document.createElement('button');
                 downloadBtn.textContent = 'Download';
                 downloadBtn.className = 'download';
-                downloadBtn.onclick = () => downloadTexture(base64Image, textureName);
+                downloadBtn.onclick = () => downloadSpriteSheet(base64Image, spriteName);
                 
                 div.appendChild(viewAsBackgroundBtn);
                 div.appendChild(downloadBtn);
@@ -417,7 +363,7 @@
         }
 
         async function updatePagination() {
-            const countQuery = `SELECT COUNT(DISTINCT name) as count FROM texture_api`;
+            const countQuery = `SELECT COUNT(DISTINCT name) as count FROM spritesheet_api`;
             const countResult = await executeSql(countQuery);
             const totalItems = countResult[0].count;
             const totalPages = Math.ceil(totalItems / itemsPerPage);
@@ -426,7 +372,7 @@
         }
 
         async function changePage(delta) {
-            const countQuery = `SELECT COUNT(DISTINCT name) as count FROM texture_api`;
+            const countQuery = `SELECT COUNT(DISTINCT name) as count FROM spritesheet_api`;
             const countResult = await executeSql(countQuery);
             const totalItems = countResult[0].count;
             const totalPages = Math.ceil(totalItems / itemsPerPage);
@@ -438,16 +384,29 @@
             loadGallery();
         }
 
-        function setBackgroundImage(imageUrl, repeats = 1) {
+        function setBackgroundAnimation(imageUrl, repeats = 1) {
             document.body.style.backgroundImage = `url(${imageUrl})`;
             document.body.style.backgroundRepeat = 'repeat';
             
-            if (repeats === 1) {
-                document.body.style.backgroundSize = 'auto';
-            } else {
-                const size = 100 / repeats;
-                document.body.style.backgroundSize = `${size}% ${size}%`;
-            }
+            const img = new Image();
+            img.onload = function() {
+                const frameWidth = img.width / parseInt(document.getElementById('frames').value);
+                const frameHeight = img.height;
+                
+                if (repeats === 1) {
+                    document.body.style.backgroundSize = 'auto';
+                } else {
+                    const size = 100 / repeats;
+                    document.body.style.backgroundSize = `${size}% ${size}%`;
+                }
+                
+                let currentFrame = 0;
+                setInterval(() => {
+                    document.body.style.backgroundPosition = `-${currentFrame * frameWidth}px 0px`;
+                    currentFrame = (currentFrame + 1) % parseInt(document.getElementById('frames').value);
+                }, 200);
+            };
+            img.src = imageUrl;
             
             document.getElementById('resetBackgroundButton').style.display = 'inline-block';
         }
@@ -581,7 +540,7 @@
 
         window.onload = async function() {
             loadGoogleFont();
-            await createTextureTable();
+            await createSpriteSheetTable();
             loadGallery();
             initializeAudio();
         };
@@ -593,7 +552,7 @@
 
         document.getElementById('viewAsBackgroundButton').onclick = function() {
             const repeats = document.getElementById('backgroundRepeats').value;
-            setBackgroundImage(currentTexture, parseInt(repeats));
+            setBackgroundAnimation(currentSpriteSheet, parseInt(repeats));
         };
     </script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
