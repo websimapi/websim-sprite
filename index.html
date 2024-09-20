@@ -161,6 +161,15 @@
         <label for="searchInput">Search:</label>
         <input type="text" id="searchInput" placeholder="Enter search term">
         <button onclick="searchGallery()">Search</button>
+        <label for="pageSize">Items per page:</label>
+        <input type="number" id="pageSize" min="1" max="50" value="5">
+        <label for="startDate">Start Date:</label>
+        <input type="date" id="startDate">
+        <label for="endDate">End Date:</label>
+        <input type="date" id="endDate">
+        <label for="userFilter">Filter by User:</label>
+        <input type="text" id="userFilter" placeholder="Enter username">
+        <button onclick="applyFilters()">Apply Filters</button>
     </div>
     <div id="imageContainer"></div>
     <div id="currentImageButtons" style="display:none;">
@@ -177,10 +186,11 @@
     <script>
         let currentSprite;
         let currentPage = 1;
-        const itemsPerPage = 5;
-        let currentSeed;
+        let itemsPerPage = 5;
+        let totalItems = 0;
+        let currentFilters = {};
 
-        function storeImageInCache(spriteName, seed, base64Image) {
+        async function storeImageInCache(spriteName, seed, base64Image) {
             const cacheKey = `sprite_${spriteName}_${seed}`;
             localStorage.setItem(cacheKey, base64Image);
         }
@@ -191,27 +201,37 @@
         }
 
         async function createSpriteTable() {
-            const query = `CREATE TABLE IF NOT EXISTS sprite_api (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER, avatar_url TEXT, seed TEXT)`;
+            const query = `CREATE TABLE IF NOT EXISTS sprite_api (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER, avatar_url TEXT, seed TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP)`;
             await executeSql(query);
         }
 
         async function loadGallery(append = false) {
             const searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
-            let query;
+            const startDate = document.getElementById('startDate').value;
+            const endDate = document.getElementById('endDate').value;
+            const userFilter = document.getElementById('userFilter').value.trim();
+            
+            let query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed, MAX(id) as latest_id, MAX(created_at) as created_at
+                         FROM sprite_api 
+                         WHERE 1=1`;
+            
             if (searchTerm) {
-                query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed, MAX(id) as latest_id
-                         FROM sprite_api 
-                         WHERE LOWER(name) LIKE '%${searchTerm}%' 
-                         GROUP BY name, seed 
-                         ORDER BY latest_id DESC 
-                         LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
-            } else {
-                query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed, MAX(id) as latest_id
-                         FROM sprite_api 
-                         GROUP BY name, seed 
-                         ORDER BY latest_id DESC 
-                         LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
+                query += ` AND LOWER(name) LIKE '%${searchTerm}%'`;
             }
+            if (startDate) {
+                query += ` AND created_at >= '${startDate}'`;
+            }
+            if (endDate) {
+                query += ` AND created_at <= '${endDate}'`;
+            }
+            if (userFilter) {
+                query += ` AND avatar_url LIKE '%${userFilter}%'`;
+            }
+            
+            query += ` GROUP BY name, seed 
+                       ORDER BY latest_id DESC 
+                       LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
+            
             const result = await executeSql(query);
             
             await displayGalleryItems(result, append);
@@ -228,7 +248,7 @@
             const colorMode = document.getElementById('colorMode').value;
             let description = document.getElementById('description').value;
             description += ` 2D game sprite ${colorMode}-bit color`;
-            currentSeed = Date.now().toString();
+            const currentSeed = Date.now().toString();
             const background = Math.random() < 0.5 ? 'transparent' : 'white';
             const imageUrl = `/api/${encodeURIComponent(description)}_${spriteSize}_${background}_${currentSeed}`;
             
@@ -482,15 +502,9 @@
         }
 
         async function updatePagination() {
-            const searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
-            let countQuery;
-            if (searchTerm) {
-                countQuery = `SELECT COUNT(DISTINCT name) as count FROM sprite_api WHERE LOWER(name) LIKE '%${searchTerm}%'`;
-            } else {
-                countQuery = `SELECT COUNT(DISTINCT name) as count FROM sprite_api`;
-            }
+            const countQuery = buildCountQuery();
             const countResult = await executeSql(countQuery);
-            const totalItems = countResult[0].count;
+            totalItems = countResult[0].count;
             const totalPages = Math.ceil(totalItems / itemsPerPage);
             
             document.getElementById('pageInfo').textContent = `Page ${currentPage} of ${totalPages}`;
@@ -501,6 +515,30 @@
             nextButton.disabled = currentPage === totalPages;
         }
 
+        function buildCountQuery() {
+            const searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
+            const startDate = document.getElementById('startDate').value;
+            const endDate = document.getElementById('endDate').value;
+            const userFilter = document.getElementById('userFilter').value.trim();
+            
+            let query = `SELECT COUNT(DISTINCT name) as count FROM sprite_api WHERE 1=1`;
+            
+            if (searchTerm) {
+                query += ` AND LOWER(name) LIKE '%${searchTerm}%'`;
+            }
+            if (startDate) {
+                query += ` AND created_at >= '${startDate}'`;
+            }
+            if (endDate) {
+                query += ` AND created_at <= '${endDate}'`;
+            }
+            if (userFilter) {
+                query += ` AND avatar_url LIKE '%${userFilter}%'`;
+            }
+            
+            return query;
+        }
+
         async function changePage(delta) {
             const newPage = currentPage + delta;
             if (newPage > 0) {
@@ -509,10 +547,17 @@
             }
         }
 
+        function applyFilters() {
+            currentPage = 1;
+            itemsPerPage = parseInt(document.getElementById('pageSize').value) || 5;
+            loadGallery();
+        }
+
         function downloadGallerySprite(base64Image, spriteName) {
             const link = document.createElement('a');
             link.href = `data:image/png;base64,${base64Image}`;
             link.download = `${spriteName}.png`;
+            link.style.display = 'none';
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
@@ -522,6 +567,7 @@
             loadGoogleFont();
             await createSpriteTable();
             await loadGallery();
+            document.getElementById('pageSize').addEventListener('change', applyFilters);
         };
 
         function loadGoogleFont() {
