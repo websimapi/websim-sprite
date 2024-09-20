@@ -182,23 +182,27 @@
 
         async function uploadTexture() {
             const img = document.getElementById('generatedImage');
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            canvas.width = img.width;
+            canvas.height = img.height;
+            ctx.drawImage(img, 0, 0, img.width, img.height);
+            
+            const base64Image = canvas.toDataURL('image/png').split(',')[1];
+            const textureName = `texture_${Date.now()}`;
+            const chunkSize = 30000; // Reduced chunk size
+            const chunks = [];
+            
+            for (let i = 0; i < base64Image.length; i += chunkSize) {
+                chunks.push(base64Image.slice(i, i + chunkSize));
+            }
+            
             try {
-                const response = await fetch(img.src);
-                const blob = await response.blob();
-                const base64Image = await blobToBase64(blob);
-                
-                const textureName = `texture_${Date.now()}`;
-                const chunkSize = 30000; // Reduced chunk size
-                const chunks = [];
-                for (let i = 0; i < base64Image.length; i += chunkSize) {
-                    chunks.push(base64Image.slice(i, i + chunkSize));
-                }
-                
                 for (let i = 0; i < chunks.length; i++) {
                     const query = `INSERT INTO texture_api (name, chunk, chunkOrder) VALUES ('${textureName}', '${chunks[i]}', ${i})`;
                     await executeSql(query);
                 }
-                
+                console.log('Texture uploaded successfully');
                 loadGallery();
             } catch (error) {
                 console.error('Error uploading texture:', error);
@@ -206,17 +210,17 @@
         }
 
         async function executeSql(query) {
-            const response = await fetch('/api/v1/sql/?' + new URLSearchParams({sql: query}));
-            return await response.json();
-        }
-
-        function blobToBase64(blob) {
-            return new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                reader.onloadend = () => resolve(reader.result.split(',')[1]);
-                reader.onerror = reject;
-                reader.readAsDataURL(blob);
-            });
+            try {
+                const response = await fetch('/api/v1/sql/?' + new URLSearchParams({sql: query}));
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const text = await response.text();
+                return JSON.parse(text);
+            } catch (error) {
+                console.error('SQL execution error:', error);
+                throw error;
+            }
         }
 
         async function loadGallery() {
