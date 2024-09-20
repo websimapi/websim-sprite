@@ -140,6 +140,7 @@
             <option value="4">4-bit</option>
             <option value="8">8-bit</option>
             <option value="16">16-bit</option>
+            <option value="24">24-bit</option>
             <option value="32">32-bit</option>
             <option value="64">64-bit</option>
         </select>
@@ -165,7 +166,7 @@
         const itemsPerPage = 25;
 
         async function createSpriteTable() {
-            const query = `CREATE TABLE IF NOT EXISTS sprite_api (name TEXT PRIMARY KEY, chunk TEXT, chunkOrder INTEGER)`;
+            const query = `CREATE TABLE IF NOT EXISTS sprite_api (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER, avatar_url TEXT)`;
             await executeSql(query);
         }
 
@@ -281,10 +282,9 @@
             ctx.drawImage(img, 0, 0, img.width, img.height);
             
             const base64Image = canvas.toDataURL('image/png').split(',')[1];
-            const description = document.getElementById('description').value || 'unnamed_sprite';
-            const user = await getCurrentUser();
-            const avatarUrl = user.avatar_url || 'default-avatar.png';
-            const spriteName = `${description}__${avatarUrl}__${Date.now()}`;
+            const description = document.getElementById('description').value;
+            const user = await window.websim.getUser();
+            const spriteName = `${user.avatar_url}_${description}`.replace(/[^a-zA-Z0-9]/g, '_');
             const chunkSize = 30000; 
             const chunks = [];
             
@@ -299,8 +299,11 @@
                 try {
                     showUploadStatus('Uploading sprite...', 'info');
                     
+                    const deleteQuery = `DELETE FROM sprite_api WHERE name = '${spriteName}'`;
+                    await executeSql(deleteQuery);
+                    
                     for (let i = 0; i < chunks.length; i++) {
-                        const query = `REPLACE INTO sprite_api (name, chunk, chunkOrder) VALUES ('${spriteName}', '${chunks[i]}', ${i})`;
+                        const query = `INSERT INTO sprite_api (name, chunk, chunkOrder, avatar_url) VALUES ('${spriteName}', '${chunks[i]}', ${i}, ${i === chunks.length - 1 ? `'${user.avatar_url}'` : 'NULL'})`;
                         await executeSql(query);
                     }
 
@@ -350,12 +353,13 @@
         async function loadGallery() {
             const gallery = document.getElementById('gallery');
             gallery.innerHTML = '';
-            const query = `SELECT DISTINCT name FROM sprite_api ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
+            const query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url FROM sprite_api GROUP BY name ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
             const result = await executeSql(query);
             
             for (const row of result) {
-                const [description, avatarUrl, timestamp] = row.name.split('__');
-                const chunkQuery = `SELECT chunk FROM sprite_api WHERE name = '${row.name}' ORDER BY chunkOrder`;
+                const spriteName = row.name;
+                const avatarUrl = row.avatar_url;
+                const chunkQuery = `SELECT chunk FROM sprite_api WHERE name = '${spriteName}' ORDER BY chunkOrder`;
                 const chunkResult = await executeSql(chunkQuery);
                 
                 const base64Image = chunkResult.map(chunk => chunk.chunk).join('');
@@ -377,7 +381,7 @@
                 const downloadBtn = document.createElement('button');
                 downloadBtn.textContent = 'Download';
                 downloadBtn.className = 'download';
-                downloadBtn.onclick = () => downloadGallerySprite(base64Image, row.name);
+                downloadBtn.onclick = () => downloadGallerySprite(base64Image, spriteName);
                 
                 const avatarDiv = document.createElement('div');
                 avatarDiv.className = 'uploader-avatar';
@@ -478,10 +482,11 @@
             }
         }
 
-        async function getCurrentUser() {
-            const response = await fetch('/api/current-user');
-            return await response.json();
-        }
+        window.onload = async function() {
+            loadGoogleFont();
+            await createSpriteTable();
+            loadGallery();
+        };
 
         function loadGoogleFont() {
             const link = document.createElement('link');
@@ -489,12 +494,6 @@
             link.href = 'https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap';
             document.head.appendChild(link);
         }
-
-        window.onload = async function() {
-            loadGoogleFont();
-            await createSpriteTable();
-            loadGallery();
-        };
     </script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
 </body>
