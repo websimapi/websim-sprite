@@ -78,18 +78,6 @@
         border-radius: 4px;
         position: relative;
         overflow: hidden;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-    }
-    .gallery-item .buttons {
-        display: flex;
-        justify-content: space-between;
-    }
-    .gallery-item button {
-        width: 48%;
-        font-size: 6px;
-        padding: 2px;
     }
     .gallery-item button {
         position: absolute;
@@ -111,6 +99,9 @@
     .gallery-item .download {
         bottom: 0;
     }
+    .gallery-item .delete {
+        top: 0;
+    }
     .uploader-avatar {
         position: absolute;
         bottom: 5px;
@@ -131,6 +122,10 @@
     .pagination button {
         margin: 0 5px;
         padding: 3px 6px;
+    }
+    #searchInput {
+        width: calc(100% - 10px);
+        margin-bottom: 5px;
     }
 </style>
 </head>
@@ -159,8 +154,10 @@
         <label for="description">Description:</label>
         <input type="text" id="description" placeholder="Enter sprite description">
         <button onclick="generateSprite()">Generate Sprite</button>
+        <label for="searchInput">Search:</label>
+        <input type="text" id="searchInput" placeholder="Enter search term">
+        <button onclick="searchGallery()">Search</button>
     </div>
-    <button id="aiGenerateButton" onclick="aiGenerateSprite()">AI Generate Sprite</button>
     <div id="imageContainer"></div>
     <div id="currentImageButtons" style="display:none;">
         <button id="uploadButton" onclick="uploadSprite()">Upload to Gallery</button>
@@ -370,11 +367,16 @@
         }
 
         async function loadGallery() {
-            const gallery = document.getElementById('gallery');
-            gallery.innerHTML = '';
-            const user = await window.websim.getUser();
             const query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed FROM sprite_api GROUP BY name, seed ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
             const result = await executeSql(query);
+            
+            await displayGalleryItems(result);
+            updatePagination();
+        }
+
+        async function displayGalleryItems(result) {
+            const gallery = document.getElementById('gallery');
+            const currentUser = await window.websim.getUser();
             
             for (const row of result) {
                 const spriteName = row.name;
@@ -399,56 +401,27 @@
                 };
                 img.src = `data:image/png;base64,${base64Image}`;
                 
-                const buttonsDiv = document.createElement('div');
-                buttonsDiv.className = 'buttons';
-                
                 const downloadBtn = document.createElement('button');
                 downloadBtn.textContent = 'Download';
+                downloadBtn.className = 'download';
                 downloadBtn.onclick = () => downloadGallerySprite(base64Image, spriteName);
-                
-                const deleteBtn = document.createElement('button');
-                deleteBtn.textContent = 'Delete';
-                deleteBtn.onclick = () => deleteSprite(spriteName, seed);
-                deleteBtn.style.display = avatarUrl === user.avatar_url ? 'block' : 'none';
-                
-                buttonsDiv.appendChild(downloadBtn);
-                buttonsDiv.appendChild(deleteBtn);
                 
                 const avatarDiv = document.createElement('div');
                 avatarDiv.className = 'uploader-avatar';
                 avatarDiv.style.backgroundImage = `url(${avatarUrl})`;
                 
-                div.appendChild(buttonsDiv);
+                div.appendChild(downloadBtn);
                 div.appendChild(avatarDiv);
-                gallery.appendChild(div);
-            }
-            
-            updatePagination();
-        }
-
-        async function aiGenerateSprite() {
-            try {
-                const response = await fetch('/API/AI', {
-                    method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                    },
-                    body: JSON.stringify({ prompt: 'Generate a description for a unique 2D game sprite' }),
-                });
                 
-                if (!response.ok) {
-                    throw new Error(`HTTP error! status: ${response.status}`);
+                if (currentUser && avatarUrl === currentUser.avatar_url) {
+                    const deleteBtn = document.createElement('button');
+                    deleteBtn.textContent = 'Delete';
+                    deleteBtn.className = 'delete';
+                    deleteBtn.onclick = () => deleteSprite(spriteName, seed);
+                    div.appendChild(deleteBtn);
                 }
                 
-                const data = await response.json();
-                const description = data.response;
-                
-                document.getElementById('description').value = description;
-                await generateSprite();
-                await uploadSprite();
-            } catch (error) {
-                console.error('Error generating AI sprite:', error);
-                showUploadStatus('Error generating AI sprite. Please try again.', 'error');
+                gallery.appendChild(div);
             }
         }
 
@@ -464,6 +437,18 @@
                     showUploadStatus('Error deleting sprite. Please try again.', 'error');
                 }
             }
+        }
+
+        async function searchGallery() {
+            const searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
+            const gallery = document.getElementById('gallery');
+            gallery.innerHTML = '';
+            
+            const query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed FROM sprite_api WHERE LOWER(name) LIKE '%${searchTerm}%' GROUP BY name, seed ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
+            const result = await executeSql(query);
+            
+            await displayGalleryItems(result);
+            updatePagination();
         }
 
         async function updatePagination() {
