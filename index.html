@@ -155,6 +155,26 @@
             <label for="customHeight">Height:</label>
             <input type="number" id="customHeight" min="1" max="1024">
         </div>
+        <label for="tileType">Tile Type:</label>
+        <select id="tileType">
+            <option value="floor">Floor</option>
+            <option value="wall">Wall</option>
+            <option value="ceiling">Ceiling</option>
+            <option value="object">Object</option>
+        </select>
+        <label for="complexity">Complexity:</label>
+        <select id="complexity">
+            <option value="simple">Simple</option>
+            <option value="medium">Medium</option>
+            <option value="complex">Complex</option>
+        </select>
+        <label for="style">Style:</label>
+        <select id="style">
+            <option value="pixel">Pixel Art</option>
+            <option value="cartoon">Cartoon</option>
+            <option value="realistic">Realistic</option>
+            <option value="abstract">Abstract</option>
+        </select>
         <label for="description">Description:</label>
         <input type="text" id="description" placeholder="Enter texture description">
         <label for="backgroundRepeats">Background Repeats:</label>
@@ -198,7 +218,11 @@
             }
             
             const seed = Date.now().toString();
-            const imageUrl = `/api/${encodeURIComponent(description)}_${size}_${colorMode}_${seed}`;
+            const tileType = document.getElementById('tileType').value;
+            const complexity = document.getElementById('complexity').value;
+            const style = document.getElementById('style').value;
+            
+            const imageUrl = `/api/${encodeURIComponent(description)}_${size}_${colorMode}_${tileType}_${complexity}_${style}_${seed}`;
             
             const imageContainer = document.getElementById('imageContainer');
             imageContainer.innerHTML = '';
