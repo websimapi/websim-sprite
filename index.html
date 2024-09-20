@@ -191,6 +191,25 @@
             await executeSql(query);
         }
 
+        async function loadGallery() {
+            const searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
+            let query;
+            if (searchTerm) {
+                query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed FROM sprite_api WHERE LOWER(name) LIKE '%${searchTerm}%' GROUP BY name, seed ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
+            } else {
+                query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed FROM sprite_api GROUP BY name, seed ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
+            }
+            const result = await executeSql(query);
+            
+            await displayGalleryItems(result);
+            updatePagination();
+        }
+
+        async function searchGallery() {
+            currentPage = 1; // Reset to first page when searching
+            loadGallery();
+        }
+
         async function generateSprite() {
             const spriteSize = document.getElementById('spriteSize').value;
             const colorMode = document.getElementById('colorMode').value;
@@ -300,7 +319,7 @@
             const description = document.getElementById('description').value;
             const user = await window.websim.getUser();
             const spriteName = `${user.avatar_url}_${description}`.replace(/[^a-zA-Z0-9]/g, '_');
-            const chunkSize = 30000; 
+            const chunkSize = 500000; // Increased chunk size
             const chunks = [];
             
             for (let i = 0; i < base64Image.length; i += chunkSize) {
@@ -325,6 +344,7 @@
 
                 console.log('Sprite uploaded successfully');
                 showUploadStatus('Sprite uploaded successfully!', 'success');
+                currentPage = 1; // Reset to first page after upload
                 loadGallery();
             } catch (error) {
                 console.error('Error uploading sprite:', error);
@@ -372,14 +392,6 @@
             setTimeout(() => {
                 status.style.display = 'none';
             }, 3000);
-        }
-
-        async function loadGallery() {
-            const query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed FROM sprite_api GROUP BY name, seed ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
-            const result = await executeSql(query);
-            
-            await displayGalleryItems(result);
-            updatePagination();
         }
 
         async function displayGalleryItems(result) {
@@ -454,29 +466,34 @@
             }
         }
 
-        async function searchGallery() {
-            const searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
-            const gallery = document.getElementById('gallery');
-            gallery.innerHTML = '';
-            
-            const query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed FROM sprite_api WHERE LOWER(name) LIKE '%${searchTerm}%' GROUP BY name, seed ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
-            const result = await executeSql(query);
-            
-            await displayGalleryItems(result);
-            updatePagination();
-        }
-
         async function updatePagination() {
-            const countQuery = `SELECT COUNT(DISTINCT name) as count FROM sprite_api`;
+            const searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
+            let countQuery;
+            if (searchTerm) {
+                countQuery = `SELECT COUNT(DISTINCT name) as count FROM sprite_api WHERE LOWER(name) LIKE '%${searchTerm}%'`;
+            } else {
+                countQuery = `SELECT COUNT(DISTINCT name) as count FROM sprite_api`;
+            }
             const countResult = await executeSql(countQuery);
             const totalItems = countResult[0].count;
             const totalPages = Math.ceil(totalItems / itemsPerPage);
             
             document.getElementById('pageInfo').textContent = `Page ${currentPage} of ${totalPages}`;
+            
+            const prevButton = document.querySelector('.pagination button:first-child');
+            const nextButton = document.querySelector('.pagination button:last-child');
+            prevButton.disabled = currentPage === 1;
+            nextButton.disabled = currentPage === totalPages;
         }
 
         async function changePage(delta) {
-            const countQuery = `SELECT COUNT(DISTINCT name) as count FROM sprite_api`;
+            const searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
+            let countQuery;
+            if (searchTerm) {
+                countQuery = `SELECT COUNT(DISTINCT name) as count FROM sprite_api WHERE LOWER(name) LIKE '%${searchTerm}%'`;
+            } else {
+                countQuery = `SELECT COUNT(DISTINCT name) as count FROM sprite_api`;
+            }
             const countResult = await executeSql(countQuery);
             const totalItems = countResult[0].count;
             const totalPages = Math.ceil(totalItems / itemsPerPage);
