@@ -69,6 +69,7 @@
 </head>
 <body>
     <h1>Tile Texture Generator</h1>
+    <button id="resetBackgroundButton" onclick="resetBackground()" style="display:none;">Reset Background</button>
     <div class="controls">
         <label for="colorMode">Color Mode:</label>
         <select id="colorMode">
@@ -103,6 +104,7 @@
     </div>
     <div id="imageContainer"></div>
     <button id="uploadButton" style="display:none;" onclick="uploadTexture()">Upload to Gallery</button>
+    <button id="viewAsBackgroundButton" style="display:none;" onclick="setBackgroundImage(currentTexture)">View as Background</button>
     <h2>Texture Gallery</h2>
     <div id="gallery" class="gallery"></div>
     <div class="pagination">
@@ -159,6 +161,7 @@
             img.height = height;
 
             document.getElementById('uploadButton').style.display = 'inline-block';
+            document.getElementById('viewAsBackgroundButton').style.display = 'inline-block';
             currentTexture = imageUrl;
         }
 
@@ -261,7 +264,12 @@
                 downloadBtn.textContent = 'Download';
                 downloadBtn.onclick = () => downloadTexture(base64Image, textureName);
                 
+                const viewAsBackgroundBtn = document.createElement('button');
+                viewAsBackgroundBtn.textContent = 'View as Background';
+                viewAsBackgroundBtn.onclick = () => setBackgroundImage(`data:image/png;base64,${base64Image}`);
+                
                 div.appendChild(downloadBtn);
+                div.appendChild(viewAsBackgroundBtn);
                 gallery.appendChild(div);
             }
             
@@ -288,6 +296,19 @@
             if (currentPage > totalPages) currentPage = totalPages;
             
             loadGallery();
+        }
+
+        function setBackgroundImage(imageUrl) {
+            document.body.style.backgroundImage = `url(${imageUrl})`;
+            document.body.style.backgroundRepeat = 'repeat';
+            document.body.style.backgroundSize = 'auto';
+            document.getElementById('resetBackgroundButton').style.display = 'inline-block';
+        }
+
+        function resetBackground() {
+            document.body.style.backgroundImage = 'none';
+            document.body.style.backgroundColor = '#f0f0f0';
+            document.getElementById('resetBackgroundButton').style.display = 'none';
         }
 
         window.onload = async function() {
