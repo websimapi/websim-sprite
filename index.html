@@ -140,6 +140,7 @@
             <option value="4">4-bit</option>
             <option value="8">8-bit</option>
             <option value="16">16-bit</option>
+            <option value="24">24-bit</option>
             <option value="32">32-bit</option>
             <option value="64">64-bit</option>
         </select>
@@ -281,7 +282,9 @@
             ctx.drawImage(img, 0, 0, img.width, img.height);
             
             const base64Image = canvas.toDataURL('image/png').split(',')[1];
-            const spriteName = `sprite_${Date.now()}`;
+            const description = document.getElementById('description').value;
+            const user = await getCurrentUser();
+            const spriteName = `${user.avatar_url}_${description}`.replace(/[^a-zA-Z0-9]/g, '_');
             const chunkSize = 30000; 
             const chunks = [];
             
@@ -295,11 +298,12 @@
             while (retries < maxRetries) {
                 try {
                     showUploadStatus('Uploading sprite...', 'info');
-                    const user = await getCurrentUser();
-                    const avatarUrl = user.avatar_url || 'default-avatar.png';
+                    
+                    const deleteQuery = `DELETE FROM sprite_api WHERE name = '${spriteName}'`;
+                    await executeSql(deleteQuery);
                     
                     for (let i = 0; i < chunks.length; i++) {
-                        const query = `INSERT INTO sprite_api (name, chunk, chunkOrder, avatar_url) VALUES ('${spriteName}', '${chunks[i]}', ${i}, ${i === chunks.length - 1 ? `'${avatarUrl}'` : 'NULL'})`;
+                        const query = `INSERT INTO sprite_api (name, chunk, chunkOrder, avatar_url) VALUES ('${spriteName}', '${chunks[i]}', ${i}, ${i === chunks.length - 1 ? `'${user.avatar_url}'` : 'NULL'})`;
                         await executeSql(query);
                     }
 
