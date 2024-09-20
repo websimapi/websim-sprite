@@ -175,6 +175,7 @@
         let currentPage = 1;
         const itemsPerPage = 25;
         let currentSeed;
+        let currentSearchTerm = '';
 
         async function createSpriteTable() {
             const query = `CREATE TABLE IF NOT EXISTS sprite_api (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER, avatar_url TEXT, seed TEXT)`;
@@ -329,7 +330,16 @@
                     if (verifyResult[0].count === chunks.length && verifyResult[0].total_length === base64Image.length) {
                         console.log('Sprite uploaded successfully');
                         showUploadStatus('Sprite uploaded successfully!', 'success');
-                        loadGallery();
+                        
+                        if (currentSearchTerm) {
+                            if (spriteName.toLowerCase().includes(currentSearchTerm.toLowerCase())) {
+                                const newSpriteQuery = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed FROM sprite_api WHERE name = '${spriteName}' AND seed = '${currentSeed}' GROUP BY name, seed`;
+                                const newSpriteResult = await executeSql(newSpriteQuery);
+                                await displayGalleryItems(newSpriteResult, true);
+                            }
+                        } else {
+                            loadGallery();
+                        }
                         return;
                     } else {
                         throw new Error('Upload verification failed');
@@ -367,6 +377,8 @@
         }
 
         async function loadGallery() {
+            currentSearchTerm = '';
+            document.getElementById('searchInput').value = '';
             const query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed FROM sprite_api GROUP BY name, seed ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
             const result = await executeSql(query);
             
@@ -374,9 +386,11 @@
             updatePagination();
         }
 
-        async function displayGalleryItems(result) {
+        async function displayGalleryItems(result, append = false) {
             const gallery = document.getElementById('gallery');
-            gallery.innerHTML = '';
+            if (!append) {
+                gallery.innerHTML = '';
+            }
             const currentUser = await window.websim.getUser();
             
             for (const row of result) {
@@ -422,7 +436,11 @@
                     div.appendChild(deleteBtn);
                 }
                 
-                gallery.appendChild(div);
+                if (append) {
+                    gallery.insertBefore(div, gallery.firstChild);
+                } else {
+                    gallery.appendChild(div);
+                }
             }
         }
 
@@ -441,11 +459,11 @@
         }
 
         async function searchGallery() {
-            const searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
+            currentSearchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
             const gallery = document.getElementById('gallery');
             gallery.innerHTML = '';
             
-            const query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed FROM sprite_api WHERE LOWER(name) LIKE '%${searchTerm}%' GROUP BY name, seed ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
+            const query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed FROM sprite_api WHERE LOWER(name) LIKE '%${currentSearchTerm}%' GROUP BY name, seed ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
             const result = await executeSql(query);
             
             await displayGalleryItems(result);
