@@ -111,25 +111,70 @@
         margin: 0 5px;
         padding: 3px 6px;
     }
-    #resetBackgroundButton {
+    #resetBackgroundButton, #audioControl {
         position: fixed;
+        z-index: 1000;
+        font-size: 8px;
+        width: auto;
+        padding: 5px 10px;
+    }
+    #resetBackgroundButton {
         top: 5px;
         right: 5px;
-        z-index: 1000;
-        font-size: 8px;
     }
     #audioControl {
-        position: fixed;
         bottom: 5px;
         right: 5px;
-        z-index: 1000;
-        font-size: 8px;
+    }
+    .toggle-switch {
+        display: inline-block;
+        position: relative;
+        width: 60px;
+        height: 34px;
+    }
+    .toggle-switch input {
+        opacity: 0;
+        width: 0;
+        height: 0;
+    }
+    .slider {
+        position: absolute;
+        cursor: pointer;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background-color: #000;
+        transition: .4s;
+        border: 2px solid #0f0;
+    }
+    .slider:before {
+        position: absolute;
+        content: "";
+        height: 26px;
+        width: 26px;
+        left: 2px;
+        bottom: 2px;
+        background-color: #0f0;
+        transition: .4s;
+    }
+    input:checked + .slider {
+        background-color: #000;
+    }
+    input:checked + .slider:before {
+        transform: translateX(26px);
+    }
+    .slider.round {
+        border-radius: 34px;
+    }
+    .slider.round:before {
+        border-radius: 50%;
     }
 </style>
 </head>
 <body>
     <h1>Retro Tile Texture Generator</h1>
-    <button id="resetBackgroundButton" onclick="resetBackground()" style="display:none;">Reset Background</button>
+    <button id="resetBackgroundButton" onclick="resetBackground()" style="display:none;">Reset BG</button>
     <div class="controls">
         <label for="colorMode">Color Mode:</label>
         <select id="colorMode">
@@ -159,6 +204,11 @@
         <input type="text" id="description" placeholder="Enter texture description">
         <label for="backgroundRepeats">Background Repeats:</label>
         <input type="number" id="backgroundRepeats" min="1" max="10" value="1">
+        <label for="uploadScale">Upload Original Size:</label>
+        <label class="toggle-switch">
+            <input type="checkbox" id="uploadScale">
+            <span class="slider round"></span>
+        </label>
         <button onclick="generateTexture()">Generate Texture</button>
     </div>
     <div id="imageContainer"></div>
@@ -263,9 +313,17 @@
             const img = document.getElementById('generatedImage');
             const canvas = document.createElement('canvas');
             const ctx = canvas.getContext('2d');
-            canvas.width = img.width;
-            canvas.height = img.height;
-            ctx.drawImage(img, 0, 0, img.width, img.height);
+            const uploadOriginalSize = document.getElementById('uploadScale').checked;
+            
+            if (uploadOriginalSize) {
+                canvas.width = img.naturalWidth;
+                canvas.height = img.naturalHeight;
+            } else {
+                canvas.width = img.width;
+                canvas.height = img.height;
+            }
+            
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
             
             const base64Image = canvas.toDataURL('image/png').split(',')[1];
             const textureName = `texture_${Date.now()}`;
