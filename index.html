@@ -45,6 +45,25 @@
         background-position: center;
         border: 1px solid #ddd;
         border-radius: 4px;
+        position: relative;
+    }
+    .gallery-item button {
+        position: absolute;
+        bottom: 5px;
+        left: 50%;
+        transform: translateX(-50%);
+        background-color: rgba(255, 255, 255, 0.8);
+        border: none;
+        border-radius: 4px;
+        padding: 2px 5px;
+        font-size: 12px;
+        cursor: pointer;
+    }
+    .pagination {
+        margin-top: 20px;
+    }
+    .pagination button {
+        margin: 0 5px;
     }
 </style>
 </head>
@@ -82,14 +101,20 @@
         <br>
         <button onclick="generateTexture()">Generate Texture</button>
     </div>
-    <img id="generatedImage" alt="Generated Texture" style="display:none;" crossorigin="anonymous">
-    <button id="downloadButton" style="display:none;" onclick="downloadTexture()">Download Texture</button>
+    <div id="imageContainer"></div>
     <button id="uploadButton" style="display:none;" onclick="uploadTexture()">Upload to Gallery</button>
     <h2>Texture Gallery</h2>
     <div id="gallery" class="gallery"></div>
+    <div class="pagination">
+        <button onclick="changePage(-1)">Previous</button>
+        <span id="pageInfo"></span>
+        <button onclick="changePage(1)">Next</button>
+    </div>
 
     <script>
         let currentTexture;
+        let currentPage = 1;
+        const itemsPerPage = 25;
 
         async function createTextureTable() {
             const query = `CREATE TABLE IF NOT EXISTS texture_api (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER)`;
@@ -109,10 +134,20 @@
             }
             
             const seed = Date.now().toString();
-            const imageUrl = `/api/${description}_${colorMode}_${size}_${seed}`;
-            const img = document.getElementById('generatedImage');
-            img.src = imageUrl;
+            const imageUrl = `/api/${description}_${size}_${colorMode}_${seed}`;
+            
+            // Remove existing image
+            const imageContainer = document.getElementById('imageContainer');
+            imageContainer.innerHTML = '';
+            
+            // Create and add new image
+            const img = document.createElement('img');
+            img.id = 'generatedImage';
+            img.alt = 'Generated Texture';
             img.style.display = 'block';
+            img.crossOrigin = 'anonymous';
+            img.src = imageUrl;
+            imageContainer.appendChild(img);
             
             await new Promise((resolve) => {
                 img.onload = resolve;
@@ -122,7 +157,6 @@
             img.width = width;
             img.height = height;
 
-            document.getElementById('downloadButton').style.display = 'inline-block';
             document.getElementById('uploadButton').style.display = 'inline-block';
             currentTexture = imageUrl;
         }
@@ -136,10 +170,11 @@
             }
         });
 
-        function downloadTexture() {
+        function downloadTexture(base64Image, textureName) {
             const link = document.createElement('a');
-            link.href = currentTexture;
-            link.download = 'generated_texture.png';
+            link.href = `data:image/png;base64,${base64Image}`;
+            link.download = `${textureName}.png`;
+            link.target = '_blank';
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
@@ -187,7 +222,7 @@
         async function loadGallery() {
             const gallery = document.getElementById('gallery');
             gallery.innerHTML = '';
-            const query = `SELECT DISTINCT name FROM texture_api`;
+            const query = `SELECT DISTINCT name FROM texture_api ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
             const result = await executeSql(query);
             
             for (const row of result) {
@@ -199,8 +234,38 @@
                 const div = document.createElement('div');
                 div.className = 'gallery-item';
                 div.style.backgroundImage = `url(data:image/png;base64,${base64Image})`;
+                
+                const downloadBtn = document.createElement('button');
+                downloadBtn.textContent = 'Download';
+                downloadBtn.onclick = () => downloadTexture(base64Image, textureName);
+                
+                div.appendChild(downloadBtn);
                 gallery.appendChild(div);
             }
+            
+            updatePagination();
+        }
+
+        async function updatePagination() {
+            const countQuery = `SELECT COUNT(DISTINCT name) as count FROM texture_api`;
+            const countResult = await executeSql(countQuery);
+            const totalItems = countResult[0].count;
+            const totalPages = Math.ceil(totalItems / itemsPerPage);
+            
+            document.getElementById('pageInfo').textContent = `Page ${currentPage} of ${totalPages}`;
+        }
+
+        async function changePage(delta) {
+            const countQuery = `SELECT COUNT(DISTINCT name) as count FROM texture_api`;
+            const countResult = await executeSql(countQuery);
+            const totalItems = countResult[0].count;
+            const totalPages = Math.ceil(totalItems / itemsPerPage);
+            
+            currentPage += delta;
+            if (currentPage < 1) currentPage = 1;
+            if (currentPage > totalPages) currentPage = totalPages;
+            
+            loadGallery();
         }
 
         window.onload = async function() {
