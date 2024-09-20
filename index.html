@@ -259,9 +259,9 @@
             canvas.height = img.height;
             ctx.drawImage(img, 0, 0, img.width, img.height);
             
-            const base64Image = canvas.toDataURL('image/png').split(',')[1];
+            const base64Image = canvas.toDataURL('image/png', 1.0).split(',')[1]; // Use maximum quality
             const textureName = `texture_${Date.now()}`;
-            const chunkSize = 30000; 
+            const chunkSize = 1000000; // Increase chunk size to 1MB
             const chunks = [];
             
             for (let i = 0; i < base64Image.length; i += chunkSize) {
