@@ -243,7 +243,7 @@
         }
 
         function addPixelToMap(data, i, edgePixels) {
-            const color = `${data[i]},${data[i+1]},${data[i+2]}`;
+            const color = `${data[i]},${data[i + 1]},${data[i + 2]}`;
             const count = (edgePixels.get(color) || 0) + 1;
             edgePixels.set(color, count);
         }
@@ -335,7 +335,7 @@
                             if (spriteName.toLowerCase().includes(currentSearchTerm.toLowerCase())) {
                                 const newSpriteQuery = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed FROM sprite_api WHERE name = '${spriteName}' AND seed = '${currentSeed}' GROUP BY name, seed`;
                                 const newSpriteResult = await executeSql(newSpriteQuery);
-                                await displayGalleryItems(newSpriteResult, true);
+                                await updateGalleryItem(newSpriteResult[0]);
                             }
                         } else {
                             loadGallery();
@@ -355,6 +355,17 @@
                     await new Promise(resolve => setTimeout(resolve, 1000));
                 }
             }
+        }
+
+        async function updateGalleryItem(spriteData) {
+            const gallery = document.getElementById('gallery');
+            const existingItem = Array.from(gallery.children).find(item => item.dataset.spriteName === spriteData.name);
+
+            if (existingItem) {
+                gallery.removeChild(existingItem);
+            }
+
+            await displayGalleryItems([spriteData], true);
         }
 
         async function executeSql(query) {
@@ -386,9 +397,9 @@
             updatePagination();
         }
 
-        async function displayGalleryItems(result, append = false) {
+        async function displayGalleryItems(result, prepend = false) {
             const gallery = document.getElementById('gallery');
-            if (!append) {
+            if (!prepend) {
                 gallery.innerHTML = '';
             }
             const currentUser = await window.websim.getUser();
@@ -403,6 +414,7 @@
                 const base64Image = chunkResult.map(chunk => chunk.chunk).join('');
                 const div = document.createElement('div');
                 div.className = 'gallery-item';
+                div.dataset.spriteName = spriteName;
                 
                 const img = new Image();
                 img.onload = () => {
@@ -436,7 +448,7 @@
                     div.appendChild(deleteBtn);
                 }
                 
-                if (append) {
+                if (prepend) {
                     gallery.insertBefore(div, gallery.firstChild);
                 } else {
                     gallery.appendChild(div);
