@@ -127,6 +127,10 @@
         width: calc(100% - 10px);
         margin-bottom: 5px;
     }
+    canvas {
+        border: 2px solid #0f0;
+        margin-top: 15px;
+    }
 </style>
 </head>
 <body>
@@ -157,7 +161,12 @@
         <label for="searchInput">Search:</label>
         <input type="text" id="searchInput" placeholder="Enter search term">
         <button onclick="searchGallery()">Search</button>
+        <label for="backgroundDescription">Background Description:</label>
+        <input type="text" id="backgroundDescription" placeholder="Enter background description">
+        <button onclick="generateBackground()">Generate Background</button>
     </div>
+    <canvas id="backgroundCanvas"></canvas>
+    <button onclick="uploadBackground()">Upload Background</button>
     <div id="imageContainer"></div>
     <div id="currentImageButtons" style="display:none;">
         <button id="uploadButton" onclick="uploadSprite()">Upload to Gallery</button>
@@ -175,6 +184,10 @@
         let currentPage = 1;
         const itemsPerPage = 25;
         let currentSeed;
+        let backgroundCanvas;
+        let backgroundCtx;
+        let isDragging = false;
+        let draggedImage;
 
         async function createSpriteTable() {
             const query = `CREATE TABLE IF NOT EXISTS sprite_api (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER, avatar_url TEXT, seed TEXT)`;
@@ -215,154 +228,116 @@
             currentSprite = img.src;
         }
 
-        function detectBackgroundColor(ctx, width, height) {
-            const edgePixels = new Map();
-            const imageData = ctx.getImageData(0, 0, width, height);
-            const data = imageData.data;
-
-            for (let x = 0; x < width; x++) {
-                addPixelToMap(data, (x + 0 * width) * 4, edgePixels);
-                addPixelToMap(data, (x + (height - 1) * width) * 4, edgePixels);
-            }
-            for (let y = 1; y < height - 1; y++) {
-                addPixelToMap(data, (0 + y * width) * 4, edgePixels);
-                addPixelToMap(data, ((width - 1) + y * width) * 4, edgePixels);
-            }
-
-            let maxCount = 0;
-            let backgroundColor = null;
-            for (const [color, count] of edgePixels.entries()) {
-                if (count > maxCount) {
-                    maxCount = count;
-                    backgroundColor = color;
-                }
-            }
-
-            return backgroundColor ? backgroundColor.split(',').map(Number) : null;
+        async function generateBackground() {
+            const description = document.getElementById('backgroundDescription').value;
+            const imageUrl = `/api/${encodeURIComponent(description)}_512x512_white_${Date.now()}`;
+            
+            const img = new Image();
+            img.crossOrigin = 'anonymous';
+            img.onload = () => {
+                backgroundCtx.clearRect(0, 0, backgroundCanvas.width, backgroundCanvas.height);
+                backgroundCtx.drawImage(img, 0, 0, backgroundCanvas.width, backgroundCanvas.height);
+            };
+            img.src = imageUrl;
         }
 
-        function addPixelToMap(data, i, edgePixels) {
-            const color = `${data[i]},${data[i+1]},${data[i+2]}`;
-            const count = (edgePixels.get(color) || 0) + 1;
-            edgePixels.set(color, count);
+        function initializeBackgroundCanvas() {
+            backgroundCanvas = document.getElementById('backgroundCanvas');
+            backgroundCtx = backgroundCanvas.getContext('2d');
+            backgroundCanvas.width = 512;
+            backgroundCanvas.height = 512;
+            
+            backgroundCanvas.addEventListener('dragover', handleDragOver);
+            backgroundCanvas.addEventListener('drop', handleDrop);
+            backgroundCanvas.addEventListener('touchstart', handleTouchStart);
+            backgroundCanvas.addEventListener('touchmove', handleTouchMove);
+            backgroundCanvas.addEventListener('touchend', handleTouchEnd);
         }
 
-        function convertBackgroundToTransparent(img, backgroundColor) {
-            const canvas = document.createElement('canvas');
-            const ctx = canvas.getContext('2d', { willReadFrequently: true });
-            canvas.width = img.width;
-            canvas.height = img.height;
-            ctx.drawImage(img, 0, 0, img.width, img.height);
-
-            if (!backgroundColor) {
-                backgroundColor = detectBackgroundColor(ctx, img.width, img.height);
-            }
-
-            if (backgroundColor) {
-                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-                const data = imageData.data;
-                const tolerance = 10;
-
-                for (let i = 0; i < data.length; i += 4) {
-                    if (
-                        Math.abs(data[i] - backgroundColor[0]) <= tolerance &&
-                        Math.abs(data[i + 1] - backgroundColor[1]) <= tolerance &&
-                        Math.abs(data[i + 2] - backgroundColor[2]) <= tolerance
-                    ) {
-                        data[i + 3] = 0;
-                    }
-                }
-                ctx.putImageData(imageData, 0, 0);
-            }
-
-            img.src = canvas.toDataURL('image/png');
+        function handleDragOver(e) {
+            e.preventDefault();
         }
 
-        async function uploadSprite() {
-            const img = document.getElementById('generatedImage');
-            const canvas = document.createElement('canvas');
-            const ctx = canvas.getContext('2d', { willReadFrequently: true });
-            canvas.width = img.width;
-            canvas.height = img.height;
-            ctx.drawImage(img, 0, 0, img.width, img.height);
-            
-            const backgroundColor = detectBackgroundColor(ctx, img.width, img.height);
-            convertBackgroundToTransparent(img, backgroundColor);
-            
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-            ctx.drawImage(img, 0, 0, img.width, img.height);
-            
-            const base64Image = canvas.toDataURL('image/png').split(',')[1];
-            const description = document.getElementById('description').value;
+        function handleDrop(e) {
+            e.preventDefault();
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                const file = files[0];
+                const reader = new FileReader();
+                reader.onload = (event) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        stampImageOnCanvas(img, e.offsetX, e.offsetY);
+                    };
+                    img.src = event.target.result;
+                };
+                reader.readAsDataURL(file);
+            }
+        }
+
+        function handleTouchStart(e) {
+            e.preventDefault();
+            isDragging = true;
+            const touch = e.touches[0];
+            const galleryItem = document.elementFromPoint(touch.clientX, touch.clientY);
+            if (galleryItem && galleryItem.classList.contains('gallery-item')) {
+                const backgroundImage = galleryItem.style.backgroundImage;
+                const imageUrl = backgroundImage.slice(5, -2);
+                draggedImage = new Image();
+                draggedImage.onload = () => {
+                    stampImageOnCanvas(draggedImage, touch.clientX - backgroundCanvas.offsetLeft, touch.clientY - backgroundCanvas.offsetTop);
+                };
+                draggedImage.src = imageUrl;
+            }
+        }
+
+        function handleTouchMove(e) {
+            if (isDragging && draggedImage) {
+                e.preventDefault();
+                const touch = e.touches[0];
+                stampImageOnCanvas(draggedImage, touch.clientX - backgroundCanvas.offsetLeft, touch.clientY - backgroundCanvas.offsetTop);
+            }
+        }
+
+        function handleTouchEnd(e) {
+            isDragging = false;
+            draggedImage = null;
+        }
+
+        function stampImageOnCanvas(img, x, y) {
+            const scaleFactor = 0.5;
+            const width = img.width * scaleFactor;
+            const height = img.height * scaleFactor;
+            backgroundCtx.drawImage(img, x - width / 2, y - height / 2, width, height);
+        }
+
+        async function uploadBackground() {
+            const base64Image = backgroundCanvas.toDataURL('image/png').split(',')[1];
             const user = await window.websim.getUser();
-            const spriteName = `${user.avatar_url}_${description}`.replace(/[^a-zA-Z0-9]/g, '_');
-            const chunkSize = 30000; 
+            const spriteName = `${user.avatar_url}_background`.replace(/[^a-zA-Z0-9]/g, '_');
+            const chunkSize = 30000;
             const chunks = [];
             
             for (let i = 0; i < base64Image.length; i += chunkSize) {
                 chunks.push(base64Image.slice(i, i + chunkSize));
             }
             
-            let retries = 0;
-            const maxRetries = 3;
-
-            while (retries < maxRetries) {
-                try {
-                    showUploadStatus('Uploading sprite...', 'info');
-                    
-                    const checkQuery = `SELECT COUNT(*) as count FROM sprite_api WHERE name = '${spriteName}' AND seed = '${currentSeed}'`;
-                    const checkResult = await executeSql(checkQuery);
-                    
-                    if (checkResult[0].count > 0) {
-                        const deleteQuery = `DELETE FROM sprite_api WHERE name = '${spriteName}' AND seed = '${currentSeed}'`;
-                        await executeSql(deleteQuery);
-                    }
-                    
-                    for (let i = 0; i < chunks.length; i++) {
-                        const query = `INSERT INTO sprite_api (name, chunk, chunkOrder, avatar_url, seed) VALUES ('${spriteName}', '${chunks[i]}', ${i}, ${i === chunks.length - 1 ? `'${user.avatar_url}'` : 'NULL'}, '${currentSeed}')`;
-                        await executeSql(query);
-                    }
-
-                    const verifyQuery = `SELECT COUNT(*) as count, SUM(LENGTH(chunk)) as total_length FROM sprite_api WHERE name = '${spriteName}' AND seed = '${currentSeed}'`;
-                    const verifyResult = await executeSql(verifyQuery);
-                    
-                    if (verifyResult[0].count === chunks.length && verifyResult[0].total_length === base64Image.length) {
-                        console.log('Sprite uploaded successfully');
-                        showUploadStatus('Sprite uploaded successfully!', 'success');
-                        loadGallery();
-                        return;
-                    } else {
-                        throw new Error('Upload verification failed');
-                    }
-                } catch (error) {
-                    console.error('Error uploading sprite:', error);
-                    retries++;
-                    if (retries >= maxRetries) {
-                        showUploadStatus('Error uploading sprite. Please try again.', 'error');
-                        await deleteFailedUpload(spriteName, currentSeed);
-                        return;
-                    }
-                    await new Promise(resolve => setTimeout(resolve, 1000));
-                }
-            }
-        }
-
-        async function executeSql(query) {
             try {
-                const response = await fetch('/api/v1/sql/?' + new URLSearchParams({sql: query}));
-                if (!response.ok) {
-                    throw new Error(`HTTP error! status: ${response.status}`);
+                showUploadStatus('Uploading background...', 'info');
+                
+                const deleteQuery = `DELETE FROM sprite_api WHERE name = '${spriteName}'`;
+                await executeSql(deleteQuery);
+                
+                for (let i = 0; i < chunks.length; i++) {
+                    const query = `INSERT INTO sprite_api (name, chunk, chunkOrder, avatar_url) VALUES ('${spriteName}', '${chunks[i]}', ${i}, ${i === chunks.length - 1 ? `'${user.avatar_url}'` : 'NULL'})`;
+                    await executeSql(query);
                 }
-                const text = await response.text();
-                try {
-                    return JSON.parse(text);
-                } catch (parseError) {
-                    console.error('Error parsing JSON:', parseError);
-                    throw new Error(`Invalid JSON response: ${text}`);
-                }
+
+                showUploadStatus('Background uploaded successfully!', 'success');
+                loadGallery();
             } catch (error) {
-                console.error('SQL execution error:', error);
-                throw error;
+                console.error('Error uploading background:', error);
+                showUploadStatus('Error uploading background. Please try again.', 'error');
             }
         }
 
@@ -423,6 +398,10 @@
                 }
                 
                 gallery.appendChild(div);
+                div.draggable = true;
+                div.addEventListener('dragstart', (e) => {
+                    e.dataTransfer.setData('text/plain', img.src);
+                });
             }
         }
 
@@ -502,13 +481,22 @@
             }, 3000);
         }
 
-        async function deleteFailedUpload(spriteName, seed) {
+        async function executeSql(query) {
             try {
-                const query = `DELETE FROM sprite_api WHERE name = '${spriteName}' AND seed = '${seed}'`;
-                await executeSql(query);
-                console.log('Failed upload deleted successfully');
+                const response = await fetch('/api/v1/sql/?' + new URLSearchParams({sql: query}));
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const text = await response.text();
+                try {
+                    return JSON.parse(text);
+                } catch (parseError) {
+                    console.error('Error parsing JSON:', parseError);
+                    throw new Error(`Invalid JSON response: ${text}`);
+                }
             } catch (error) {
-                console.error('Error deleting failed upload:', error);
+                console.error('SQL execution error:', error);
+                throw error;
             }
         }
 
@@ -516,6 +504,7 @@
             loadGoogleFont();
             await createSpriteTable();
             loadGallery();
+            initializeBackgroundCanvas();
         };
 
         function loadGoogleFont() {
