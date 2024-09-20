@@ -98,7 +98,7 @@
             loadGallery();
         });
 
-        function generateTexture() {
+        async function generateTexture() {
             const colorMode = document.getElementById('colorMode').value;
             const textureSize = document.getElementById('textureSize').value;
             const description = document.getElementById('description').value;
@@ -110,10 +110,22 @@
                 size = `${width}x${height}`;
             }
             
-            const imageUrl = `/api/${description}_${colorMode}_${size}`;
+            const seed = Date.now().toString();
+            const imageUrl = `/api/${description}_${colorMode}_${size}_${seed}`;
             const img = document.getElementById('generatedImage');
             img.src = imageUrl;
             img.style.display = 'block';
+            
+            // Wait for the image to load before applying size
+            await new Promise((resolve) => {
+                img.onload = resolve;
+            });
+
+            // Apply size after image loads
+            const [width, height] = size.split('x').map(Number);
+            img.width = width;
+            img.height = height;
+
             document.getElementById('downloadButton').style.display = 'inline-block';
             document.getElementById('uploadButton').style.display = 'inline-block';
             currentTexture = imageUrl;
@@ -137,36 +149,42 @@
             document.body.removeChild(link);
         }
 
-        function uploadTexture() {
+        async function uploadTexture() {
             const img = document.getElementById('generatedImage');
-            fetch(img.src)
-                .then(response => response.blob())
-                .then(blob => new Promise((resolve, reject) => {
-                    const reader = new FileReader();
-                    reader.onloadend = () => resolve(reader.result);
-                    reader.onerror = reject;
-                    reader.readAsDataURL(blob);
-                }))
-                .then(base64Image => {
-                    base64Image = base64Image.split(',')[1]; // Remove the data URL prefix
-                    const chunkSize = 32000;
-                    const chunks = [];
-                    for (let i = 0; i < base64Image.length; i += chunkSize) {
-                        chunks.push(base64Image.slice(i, i + chunkSize));
-                    }
-                    
-                    const tableName = `texture_${Date.now()}`;
-                    db.run(`CREATE TABLE ${tableName} (id INTEGER PRIMARY KEY AUTOINCREMENT, chunk TEXT, chunkOrder INTEGER)`);
-                    
-                    chunks.forEach((chunk, index) => {
-                        db.run(`INSERT INTO ${tableName} (chunk, chunkOrder) VALUES (?, ?)`, [chunk, index]);
-                    });
-                    
-                    db.run("INSERT INTO textures (name, chunk, chunkOrder) VALUES (?, ?, ?)", [tableName, chunks[0], 0]);
-                    
-                    loadGallery();
-                })
-                .catch(error => console.error('Error uploading texture:', error));
+            try {
+                const response = await fetch(img.src);
+                const blob = await response.blob();
+                const base64Image = await blobToBase64(blob);
+                const user = await window.websim.getUser();
+                const tableName = `texture_${user.username}_${Date.now()}`;
+                
+                db.run(`CREATE TABLE IF NOT EXISTS ${tableName} (id INTEGER PRIMARY KEY AUTOINCREMENT, chunk TEXT, chunkOrder INTEGER)`);
+                
+                const chunkSize = 32000;
+                const chunks = [];
+                for (let i = 0; i < base64Image.length; i += chunkSize) {
+                    chunks.push(base64Image.slice(i, i + chunkSize));
+                }
+                
+                chunks.forEach((chunk, index) => {
+                    db.run(`INSERT INTO ${tableName} (chunk, chunkOrder) VALUES (?, ?)`, [chunk, index]);
+                });
+                
+                db.run("INSERT INTO textures (name, chunk, chunkOrder) VALUES (?, ?, ?)", [tableName, chunks[0], 0]);
+                
+                loadGallery();
+            } catch (error) {
+                console.error('Error uploading texture:', error);
+            }
+        }
+
+        function blobToBase64(blob) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => resolve(reader.result.split(',')[1]);
+                reader.onerror = reject;
+                reader.readAsDataURL(blob);
+            });
         }
 
         function loadGallery() {
