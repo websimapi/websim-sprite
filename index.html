@@ -11,7 +11,7 @@
         align-items: center;
         padding: 20px;
     }
-    h1 {
+    h1, h2 {
         color: #333;
     }
     .controls {
@@ -38,10 +38,11 @@
         gap: 10px;
         margin-top: 20px;
     }
-    .gallery img {
+    .gallery-item {
         width: 100px;
         height: 100px;
-        object-fit: cover;
+        background-size: cover;
+        background-position: center;
         border: 1px solid #ddd;
         border-radius: 4px;
     }
@@ -114,12 +115,10 @@
             img.src = imageUrl;
             img.style.display = 'block';
             
-            // Wait for the image to load before applying size
             await new Promise((resolve) => {
                 img.onload = resolve;
             });
 
-            // Apply size after image loads
             const [width, height] = size.split('x').map(Number);
             img.width = width;
             img.height = height;
@@ -198,14 +197,13 @@
                 const chunkResult = await chunkResponse.json();
                 
                 const base64Image = chunkResult.map(chunk => chunk.chunk).join('');
-                const img = document.createElement('img');
-                img.src = `data:image/png;base64,${base64Image}`;
-                img.alt = "Uploaded Texture";
-                gallery.appendChild(img);
+                const div = document.createElement('div');
+                div.className = 'gallery-item';
+                div.style.backgroundImage = `url(data:image/png;base64,${base64Image})`;
+                gallery.appendChild(div);
             }
         }
 
-        // Initialize the gallery on page load
         window.onload = async function() {
             const user = await window.websim.getUser();
             await createTextureTable(user.username);
