@@ -166,7 +166,6 @@
         <span id="pageInfo"></span>
         <button onclick="changePage(1)">Next</button>
     </div>
-
     <script>
         let currentTexture;
         let currentPage = 1;
@@ -270,14 +269,17 @@
             }
             
             try {
+                showUploadStatus('Uploading texture...', 'info');
                 for (let i = 0; i < chunks.length; i++) {
                     const query = `INSERT INTO texture_api (name, chunk, chunkOrder) VALUES ('${textureName}', '${chunks[i]}', ${i})`;
                     await executeSql(query);
                 }
                 console.log('Texture uploaded successfully');
+                showUploadStatus('Texture uploaded successfully!', 'success');
                 loadGallery();
             } catch (error) {
                 console.error('Error uploading texture:', error);
+                showUploadStatus('Error uploading texture. Please try again.', 'error');
             }
         }
 
@@ -288,7 +290,12 @@
                     throw new Error(`HTTP error! status: ${response.status}`);
                 }
                 const text = await response.text();
-                return JSON.parse(text);
+                try {
+                    return JSON.parse(text);
+                } catch (parseError) {
+                    console.error('Error parsing JSON:', parseError);
+                    throw new Error(`Invalid JSON response: ${text}`);
+                }
             } catch (error) {
                 console.error('SQL execution error:', error);
                 throw error;
@@ -372,6 +379,34 @@
             document.body.style.backgroundImage = 'none';
             document.body.style.backgroundColor = '#000';
             document.getElementById('resetBackgroundButton').style.display = 'none';
+        }
+
+        function showUploadStatus(message, type) {
+            const statusElement = document.getElementById('uploadStatus');
+            if (!statusElement) {
+                const statusDiv = document.createElement('div');
+                statusDiv.id = 'uploadStatus';
+                statusDiv.style.position = 'fixed';
+                statusDiv.style.top = '10px';
+                statusDiv.style.left = '50%';
+                statusDiv.style.transform = 'translateX(-50%)';
+                statusDiv.style.padding = '10px';
+                statusDiv.style.borderRadius = '5px';
+                statusDiv.style.fontFamily = "'Press Start 2P', cursive";
+                statusDiv.style.fontSize = '12px';
+                statusDiv.style.zIndex = '1000';
+                document.body.appendChild(statusDiv);
+            }
+            
+            const status = document.getElementById('uploadStatus');
+            status.textContent = message;
+            status.style.backgroundColor = type === 'error' ? '#ff0000' : type === 'success' ? '#00ff00' : '#0000ff';
+            status.style.color = '#ffffff';
+            status.style.display = 'block';
+            
+            setTimeout(() => {
+                status.style.display = 'none';
+            }, 3000);
         }
 
         function loadGoogleFont() {
