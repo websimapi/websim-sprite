@@ -87,16 +87,14 @@
     <h2>Texture Gallery</h2>
     <div id="gallery" class="gallery"></div>
 
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.6.2/sql-wasm.min.js"></script>
     <script>
-        let db;
         let currentTexture;
 
-        initSqlJs({ locateFile: file => `https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.6.2/${file}` }).then(function(SQL){
-            db = new SQL.Database();
-            db.run("CREATE TABLE IF NOT EXISTS textures (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER)");
-            loadGallery();
-        });
+        async function createTextureTable(username) {
+            const tableName = `texture_${username}`;
+            const query = `CREATE TABLE IF NOT EXISTS ${tableName} (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER)`;
+            await fetch('/api/v1/sql/?' + new URLSearchParams({sql: query}));
+        }
 
         async function generateTexture() {
             const colorMode = document.getElementById('colorMode').value;
@@ -156,21 +154,19 @@
                 const blob = await response.blob();
                 const base64Image = await blobToBase64(blob);
                 const user = await window.websim.getUser();
-                const tableName = `texture_${user.username}_${Date.now()}`;
+                await createTextureTable(user.username);
                 
-                db.run(`CREATE TABLE IF NOT EXISTS ${tableName} (id INTEGER PRIMARY KEY AUTOINCREMENT, chunk TEXT, chunkOrder INTEGER)`);
-                
+                const textureName = `texture_${Date.now()}`;
                 const chunkSize = 32000;
                 const chunks = [];
                 for (let i = 0; i < base64Image.length; i += chunkSize) {
                     chunks.push(base64Image.slice(i, i + chunkSize));
                 }
                 
-                chunks.forEach((chunk, index) => {
-                    db.run(`INSERT INTO ${tableName} (chunk, chunkOrder) VALUES (?, ?)`, [chunk, index]);
-                });
-                
-                db.run("INSERT INTO textures (name, chunk, chunkOrder) VALUES (?, ?, ?)", [tableName, chunks[0], 0]);
+                for (let i = 0; i < chunks.length; i++) {
+                    const query = `INSERT INTO texture_${user.username} (name, chunk, chunkOrder) VALUES ('${textureName}', '${chunks[i]}', ${i})`;
+                    await fetch('/api/v1/sql/?' + new URLSearchParams({sql: query}));
+                }
                 
                 loadGallery();
             } catch (error) {
@@ -187,21 +183,34 @@
             });
         }
 
-        function loadGallery() {
+        async function loadGallery() {
             const gallery = document.getElementById('gallery');
             gallery.innerHTML = '';
-            const textures = db.exec("SELECT name FROM textures");
-            if (textures[0]) {
-                textures[0].values.forEach(texture => {
-                    const chunks = db.exec(`SELECT chunk FROM ${texture[0]} ORDER BY chunkOrder`);
-                    const base64Image = chunks[0].values.map(chunk => chunk[0]).join('');
-                    const img = document.createElement('img');
-                    img.src = `data:image/png;base64,${base64Image}`;
-                    img.alt = "Uploaded Texture";
-                    gallery.appendChild(img);
-                });
+            const user = await window.websim.getUser();
+            const query = `SELECT DISTINCT name FROM texture_${user.username}`;
+            const response = await fetch('/api/v1/sql/?' + new URLSearchParams({sql: query}));
+            const result = await response.json();
+            
+            for (const row of result) {
+                const textureName = row.name;
+                const chunkQuery = `SELECT chunk FROM texture_${user.username} WHERE name = '${textureName}' ORDER BY chunkOrder`;
+                const chunkResponse = await fetch('/api/v1/sql/?' + new URLSearchParams({sql: chunkQuery}));
+                const chunkResult = await chunkResponse.json();
+                
+                const base64Image = chunkResult.map(chunk => chunk.chunk).join('');
+                const img = document.createElement('img');
+                img.src = `data:image/png;base64,${base64Image}`;
+                img.alt = "Uploaded Texture";
+                gallery.appendChild(img);
             }
         }
+
+        // Initialize the gallery on page load
+        window.onload = async function() {
+            const user = await window.websim.getUser();
+            await createTextureTable(user.username);
+            loadGallery();
+        };
     </script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
 </body>
