@@ -187,6 +187,26 @@
             await executeSql(query);
         }
 
+        async function executeSql(query) {
+            try {
+                const response = await fetch('/api/v1/sql/?' + new URLSearchParams({sql: query}));
+                if (!response.ok) {
+                    const errorText = await response.text();
+                    throw new Error(`HTTP error! status: ${response.status}, message: ${errorText}`);
+                }
+                const text = await response.text();
+                try {
+                    return JSON.parse(text);
+                } catch (parseError) {
+                    console.error('Error parsing JSON:', parseError);
+                    throw new Error(`Invalid JSON response: ${text}`);
+                }
+            } catch (error) {
+                console.error('SQL execution error:', error);
+                throw error;
+            }
+        }
+
         async function generateSprite() {
             const spriteSize = document.getElementById('spriteSize').value;
             const colorMode = document.getElementById('colorMode').value;
@@ -353,51 +373,38 @@
             }
         }
 
-        async function executeSql(query) {
-            try {
-                const response = await fetch('/api/v1/sql/?' + new URLSearchParams({sql: query}));
-                if (!response.ok) {
-                    throw new Error(`HTTP error! status: ${response.status}`);
-                }
-                const text = await response.text();
-                try {
-                    return JSON.parse(text);
-                } catch (parseError) {
-                    console.error('Error parsing JSON:', parseError);
-                    throw new Error(`Invalid JSON response: ${text}`);
-                }
-            } catch (error) {
-                console.error('SQL execution error:', error);
-                throw error;
-            }
-        }
-
         async function loadGallery(searchTerm = '', searchType = 'name', filterUser = '') {
-            let query = `SELECT sprite_api.name, MAX(CASE WHEN sprite_api.avatar_url IS NOT NULL THEN sprite_api.avatar_url END) as avatar_url, sprite_api.seed, MAX(sprite_api.id) as latest_id, users.username 
-                         FROM sprite_api 
-                         LEFT JOIN users ON sprite_api.avatar_url = users.avatar_url
-                         WHERE 1=1`;
+            try {
+                let query = `SELECT sprite_api.name, MAX(CASE WHEN sprite_api.avatar_url IS NOT NULL THEN sprite_api.avatar_url END) as avatar_url, sprite_api.seed, MAX(sprite_api.id) as latest_id, users.username 
+                             FROM sprite_api 
+                             LEFT JOIN users ON sprite_api.avatar_url = users.avatar_url
+                             WHERE 1=1`;
 
-            if (searchTerm) {
-                if (searchType === 'name') {
-                    query += ` AND LOWER(sprite_api.name) LIKE '%${searchTerm}%'`;
-                } else if (searchType === 'username') {
-                    query += ` AND LOWER(users.username) LIKE '%${searchTerm}%'`;
+                if (searchTerm) {
+                    if (searchType === 'name') {
+                        query += ` AND LOWER(sprite_api.name) LIKE '%${searchTerm.toLowerCase()}%'`;
+                    } else if (searchType === 'username') {
+                        query += ` AND LOWER(users.username) LIKE '%${searchTerm.toLowerCase()}%'`;
+                    }
                 }
+
+                if (filterUser) {
+                    query += ` AND sprite_api.avatar_url = '${filterUser}'`;
+                }
+
+                query += ` GROUP BY sprite_api.name, sprite_api.seed, users.username
+                           ORDER BY latest_id DESC 
+                           LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
+
+                const result = await executeSql(query);
+                
+                await displayGalleryItems(result);
+                updatePagination(searchTerm, searchType, filterUser);
+            } catch (error) {
+                console.error('Error loading gallery:', error);
+                showUploadStatus('Error loading gallery. Please try again.', 'error');
+                document.getElementById('gallery').innerHTML = '<p>Unable to load gallery at this time. Please try again later.</p>';
             }
-
-            if (filterUser) {
-                query += ` AND sprite_api.avatar_url = '${filterUser}'`;
-            }
-
-            query += ` GROUP BY sprite_api.name, sprite_api.seed, users.username
-                       ORDER BY latest_id DESC 
-                       LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
-
-            const result = await executeSql(query);
-            
-            await displayGalleryItems(result);
-            updatePagination(searchTerm, searchType, filterUser);
         }
 
         async function displayGalleryItems(result) {
