@@ -513,12 +513,30 @@
         }
 
         function downloadGallerySprite(base64Image, spriteName) {
-            const link = document.createElement('a');
-            link.href = `data:image/png;base64,${base64Image}`;
-            link.download = `${spriteName}.png`;
-            document.body.appendChild(link);
-            link.click();
-            document.body.removeChild(link);
+            const byteCharacters = atob(base64Image);
+            const byteNumbers = new Array(byteCharacters.length);
+            for (let i = 0; i < byteCharacters.length; i++) {
+                byteNumbers[i] = byteCharacters.charCodeAt(i);
+            }
+            const byteArray = new Uint8Array(byteNumbers);
+            const blob = new Blob([byteArray], {type: 'image/png'});
+
+            if (navigator.msSaveBlob) {
+                // IE 10+
+                navigator.msSaveBlob(blob, `${spriteName}.png`);
+            } else {
+                const link = document.createElement('a');
+                if (link.download !== undefined) {
+                    const url = URL.createObjectURL(blob);
+                    link.setAttribute('href', url);
+                    link.setAttribute('download', `${spriteName}.png`);
+                    link.style.visibility = 'hidden';
+                    document.body.appendChild(link);
+                    link.click();
+                    document.body.removeChild(link);
+                    URL.revokeObjectURL(url);
+                }
+            }
         }
 
         async function downloadSprite() {
