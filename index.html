@@ -112,6 +112,7 @@
         background-size: cover;
         background-position: center;
         border: 1px solid #0f0;
+        cursor: pointer;
     }
     .pagination {
         margin-top: 15px;
@@ -154,6 +155,11 @@
         <label for="description">Description:</label>
         <input type="text" id="description" placeholder="Enter sprite description">
         <button onclick="generateSprite()">Generate Sprite</button>
+        <label for="searchType">Search by:</label>
+        <select id="searchType">
+            <option value="name">Sprite Name</option>
+            <option value="username">Username</option>
+        </select>
         <label for="searchInput">Search:</label>
         <input type="text" id="searchInput" placeholder="Enter search term">
         <button onclick="searchGallery()">Search</button>
@@ -366,16 +372,32 @@
             }
         }
 
-        async function loadGallery() {
-            const query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed, MAX(id) as latest_id 
-                           FROM sprite_api 
-                           GROUP BY name, seed 
-                           ORDER BY latest_id DESC 
-                           LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
+        async function loadGallery(searchTerm = '', searchType = 'name', filterUser = '') {
+            let query = `SELECT sprite_api.name, MAX(CASE WHEN sprite_api.avatar_url IS NOT NULL THEN sprite_api.avatar_url END) as avatar_url, sprite_api.seed, MAX(sprite_api.id) as latest_id, users.username 
+                         FROM sprite_api 
+                         LEFT JOIN users ON sprite_api.avatar_url = users.avatar_url
+                         WHERE 1=1`;
+
+            if (searchTerm) {
+                if (searchType === 'name') {
+                    query += ` AND LOWER(sprite_api.name) LIKE '%${searchTerm}%'`;
+                } else if (searchType === 'username') {
+                    query += ` AND LOWER(users.username) LIKE '%${searchTerm}%'`;
+                }
+            }
+
+            if (filterUser) {
+                query += ` AND sprite_api.avatar_url = '${filterUser}'`;
+            }
+
+            query += ` GROUP BY sprite_api.name, sprite_api.seed, users.username
+                       ORDER BY latest_id DESC 
+                       LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
+
             const result = await executeSql(query);
             
             await displayGalleryItems(result);
-            updatePagination();
+            updatePagination(searchTerm, searchType, filterUser);
         }
 
         async function displayGalleryItems(result) {
@@ -387,6 +409,7 @@
                 const spriteName = row.name;
                 const avatarUrl = row.avatar_url;
                 const seed = row.seed;
+                const username = row.username;
                 const chunkQuery = `SELECT chunk FROM sprite_api WHERE name = '${spriteName}' AND seed = '${seed}' ORDER BY chunkOrder`;
                 const chunkResult = await executeSql(chunkQuery);
                 
@@ -414,6 +437,8 @@
                 const avatarDiv = document.createElement('div');
                 avatarDiv.className = 'uploader-avatar';
                 avatarDiv.style.backgroundImage = `url(${avatarUrl})`;
+                avatarDiv.title = username || 'Unknown User';
+                avatarDiv.onclick = () => loadGallery('', 'name', avatarUrl);
                 
                 div.appendChild(downloadBtn);
                 div.appendChild(avatarDiv);
@@ -446,23 +471,28 @@
 
         async function searchGallery() {
             const searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
-            const gallery = document.getElementById('gallery');
-            gallery.innerHTML = '';
-            
-            const query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed, MAX(id) as latest_id 
-                           FROM sprite_api 
-                           WHERE LOWER(name) LIKE '%${searchTerm}%' 
-                           GROUP BY name, seed 
-                           ORDER BY latest_id DESC 
-                           LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
-            const result = await executeSql(query);
-            
-            await displayGalleryItems(result);
-            updatePagination();
+            const searchType = document.getElementById('searchType').value;
+            await loadGallery(searchTerm, searchType);
         }
 
-        async function updatePagination() {
-            const countQuery = `SELECT COUNT(DISTINCT name) as count FROM sprite_api`;
+        async function updatePagination(searchTerm = '', searchType = 'name', filterUser = '') {
+            let countQuery = `SELECT COUNT(DISTINCT sprite_api.name) as count 
+                              FROM sprite_api 
+                              LEFT JOIN users ON sprite_api.avatar_url = users.avatar_url
+                              WHERE 1=1`;
+
+            if (searchTerm) {
+                if (searchType === 'name') {
+                    countQuery += ` AND LOWER(sprite_api.name) LIKE '%${searchTerm}%'`;
+                } else if (searchType === 'username') {
+                    countQuery += ` AND LOWER(users.username) LIKE '%${searchTerm}%'`;
+                }
+            }
+
+            if (filterUser) {
+                countQuery += ` AND sprite_api.avatar_url = '${filterUser}'`;
+            }
+
             const countResult = await executeSql(countQuery);
             const totalItems = countResult[0].count;
             const totalPages = Math.ceil(totalItems / itemsPerPage);
@@ -471,7 +501,14 @@
         }
 
         async function changePage(delta) {
-            const countQuery = `SELECT COUNT(DISTINCT name) as count FROM sprite_api`;
+            const searchTerm = document.getElementById('searchInput').value.trim().toLowerCase();
+            const searchType = document.getElementById('searchType').value;
+            const filterUser = document.querySelector('.gallery-item .uploader-avatar[style*="filter"]')?.style.backgroundImage.match(/url\("(.+)"\)/)?.[1] || '';
+
+            const countQuery = `SELECT COUNT(DISTINCT sprite_api.name) as count 
+                                FROM sprite_api 
+                                LEFT JOIN users ON sprite_api.avatar_url = users.avatar_url
+                                WHERE 1=1`;
             const countResult = await executeSql(countQuery);
             const totalItems = countResult[0].count;
             const totalPages = Math.ceil(totalItems / itemsPerPage);
@@ -480,7 +517,7 @@
             if (currentPage < 1) currentPage = 1;
             if (currentPage > totalPages) currentPage = totalPages;
             
-            loadGallery();
+            loadGallery(searchTerm, searchType, filterUser);
         }
 
         function showUploadStatus(message, type) {
