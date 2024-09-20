@@ -109,13 +109,6 @@
         margin: 0 5px;
         padding: 3px 6px;
     }
-    #audioControl {
-        position: fixed;
-        bottom: 5px;
-        right: 5px;
-        z-index: 1000;
-        font-size: 8px;
-    }
 </style>
 </head>
 <body>
@@ -151,7 +144,6 @@
         <span id="pageInfo"></span>
         <button onclick="changePage(1)">Next</button>
     </div>
-    <button id="audioControl" onclick="toggleAudio()">Unmute</button>
     <script>
         let currentSprite;
         let currentPage = 1;
@@ -440,6 +432,16 @@
             }, 3000);
         }
 
+        async function deleteFailedUpload(spriteName) {
+            try {
+                const query = `DELETE FROM sprite_api WHERE name = '${spriteName}'`;
+                await executeSql(query);
+                console.log('Failed upload deleted successfully');
+            } catch (error) {
+                console.error('Error deleting failed upload:', error);
+            }
+        }
+
         function loadGoogleFont() {
             const link = document.createElement('link');
             link.rel = 'stylesheet';
@@ -447,82 +449,11 @@
             document.head.appendChild(link);
         }
 
-        let audio;
-        let audioInitialized = false;
-
-        async function initializeAudio() {
-            if (audioInitialized) return;
-
-            const encodedImageSrcs = [
-                '/a/4935adbc-1e07-43d0-9b4f-42f89d45431f',
-                '/a/b8fbce0e-1836-4f0a-bb7c-d9f30e495c6a',
-                '/a/78b41a4a-141d-4bbc-8782-df47b8b796ac',
-                '/a/095bf96a-7754-4538-b78c-538f5999ab76',
-                '/a/2cd8c401-21b3-4492-b99c-55d3125b395d',
-                '/a/f4360140-1d8c-4820-a325-6d3886868bbc'
-            ];
-
-            const audioUrl = await decodeAudio(encodedImageSrcs);
-            audio = new Audio(audioUrl);
-            audio.loop = true;
-            
-            audio.volume = 0;
-            audio.play();
-            let fadeInterval = setInterval(() => {
-                if (audio.volume < 0.9) {
-                    audio.volume += 0.1;
-                } else {
-                    audio.volume = 1;
-                    clearInterval(fadeInterval);
-                }
-            }, 100);
-
-            audioInitialized = true;
-        }
-
-        function toggleAudio() {
-            if (!audioInitialized) {
-                initializeAudio().then(() => {
-                    document.getElementById('audioControl').textContent = 'Mute';
-                });
-            } else {
-                if (audio.volume > 0) {
-                    let fadeInterval = setInterval(() => {
-                        if (audio.volume > 0.1) {
-                            audio.volume -= 0.1;
-                        } else {
-                            audio.volume = 0;
-                            audio.pause();
-                            clearInterval(fadeInterval);
-                            document.getElementById('audioControl').textContent = 'Unmute';
-                        }
-                    }, 50);
-                } else {
-                    audio.play();
-                    let fadeInterval = setInterval(() => {
-                        if (audio.volume < 0.9) {
-                            audio.volume += 0.1;
-                        } else {
-                            audio.volume = 1;
-                            clearInterval(fadeInterval);
-                        }
-                    }, 50);
-                    document.getElementById('audioControl').textContent = 'Mute';
-                }
-            }
-        }
-
         window.onload = async function() {
             loadGoogleFont();
             await createSpriteTable();
             loadGallery();
-            initializeAudio();
         };
-
-        document.addEventListener('click', function startAudioOnFirstClick() {
-            toggleAudio();
-            document.removeEventListener('click', startAudioOnFirstClick);
-        }, { once: true });
     </script>
 <script defer src="https://static.cloudflareinsights.com/beacon.min.js/v8c78df7c7c0f484497ecbca7046644da1771523124516" integrity="sha512-8DS7rgIrAmghBFwoOTujcf6D9rXvH8xm8JQ1Ja01h9QX8EzXldiszufYa4IFfKdLUKTTrnSFXLDkUEOTrZQ8Qg==" data-cf-beacon='{"version":"2024.11.0","token":"4c6229722a6346bc8eb5cb0e5eae5d41","server_timing":{"name":{"cfCacheStatus":true,"cfEdge":true,"cfExtPri":true,"cfL4":true,"cfOrigin":true,"cfSpeedBrain":true},"location_startswith":null}}' crossorigin="anonymous"></script>
 </body>
