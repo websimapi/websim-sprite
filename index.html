@@ -164,9 +164,10 @@
         let currentSprite;
         let currentPage = 1;
         const itemsPerPage = 25;
+        let currentSeed;
 
         async function createSpriteTable() {
-            const query = `CREATE TABLE IF NOT EXISTS sprite_api (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER, avatar_url TEXT)`;
+            const query = `CREATE TABLE IF NOT EXISTS sprite_api (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER, avatar_url TEXT, seed TEXT)`;
             await executeSql(query);
         }
 
@@ -175,9 +176,9 @@
             const colorMode = document.getElementById('colorMode').value;
             let description = document.getElementById('description').value;
             description += ` 2D game sprite ${colorMode}-bit color`;
-            const seed = Date.now().toString();
+            currentSeed = Date.now().toString();
             const background = Math.random() < 0.5 ? 'transparent' : 'white';
-            const imageUrl = `/api/${encodeURIComponent(description)}_${spriteSize}_${background}_${seed}`;
+            const imageUrl = `/api/${encodeURIComponent(description)}_${spriteSize}_${background}_${currentSeed}`;
             
             const imageContainer = document.getElementById('imageContainer');
             imageContainer.innerHTML = '';
@@ -299,15 +300,20 @@
                 try {
                     showUploadStatus('Uploading sprite...', 'info');
                     
-                    const deleteQuery = `DELETE FROM sprite_api WHERE name = '${spriteName}'`;
-                    await executeSql(deleteQuery);
+                    const checkQuery = `SELECT COUNT(*) as count FROM sprite_api WHERE name = '${spriteName}' AND seed = '${currentSeed}'`;
+                    const checkResult = await executeSql(checkQuery);
+                    
+                    if (checkResult[0].count > 0) {
+                        const deleteQuery = `DELETE FROM sprite_api WHERE name = '${spriteName}' AND seed = '${currentSeed}'`;
+                        await executeSql(deleteQuery);
+                    }
                     
                     for (let i = 0; i < chunks.length; i++) {
-                        const query = `INSERT INTO sprite_api (name, chunk, chunkOrder, avatar_url) VALUES ('${spriteName}', '${chunks[i]}', ${i}, ${i === chunks.length - 1 ? `'${user.avatar_url}'` : 'NULL'})`;
+                        const query = `INSERT INTO sprite_api (name, chunk, chunkOrder, avatar_url, seed) VALUES ('${spriteName}', '${chunks[i]}', ${i}, ${i === chunks.length - 1 ? `'${user.avatar_url}'` : 'NULL'}, '${currentSeed}')`;
                         await executeSql(query);
                     }
 
-                    const verifyQuery = `SELECT COUNT(*) as count, SUM(LENGTH(chunk)) as total_length FROM sprite_api WHERE name = '${spriteName}'`;
+                    const verifyQuery = `SELECT COUNT(*) as count, SUM(LENGTH(chunk)) as total_length FROM sprite_api WHERE name = '${spriteName}' AND seed = '${currentSeed}'`;
                     const verifyResult = await executeSql(verifyQuery);
                     
                     if (verifyResult[0].count === chunks.length && verifyResult[0].total_length === base64Image.length) {
@@ -323,7 +329,7 @@
                     retries++;
                     if (retries >= maxRetries) {
                         showUploadStatus('Error uploading sprite. Please try again.', 'error');
-                        await deleteFailedUpload(spriteName);
+                        await deleteFailedUpload(spriteName, currentSeed);
                         return;
                     }
                     await new Promise(resolve => setTimeout(resolve, 1000));
@@ -353,13 +359,14 @@
         async function loadGallery() {
             const gallery = document.getElementById('gallery');
             gallery.innerHTML = '';
-            const query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url FROM sprite_api GROUP BY name ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
+            const query = `SELECT name, MAX(CASE WHEN avatar_url IS NOT NULL THEN avatar_url END) as avatar_url, seed FROM sprite_api GROUP BY name, seed ORDER BY name DESC LIMIT ${itemsPerPage} OFFSET ${(currentPage - 1) * itemsPerPage}`;
             const result = await executeSql(query);
             
             for (const row of result) {
                 const spriteName = row.name;
                 const avatarUrl = row.avatar_url;
-                const chunkQuery = `SELECT chunk FROM sprite_api WHERE name = '${spriteName}' ORDER BY chunkOrder`;
+                const seed = row.seed;
+                const chunkQuery = `SELECT chunk FROM sprite_api WHERE name = '${spriteName}' AND seed = '${seed}' ORDER BY chunkOrder`;
                 const chunkResult = await executeSql(chunkQuery);
                 
                 const base64Image = chunkResult.map(chunk => chunk.chunk).join('');
@@ -472,9 +479,9 @@
             }, 3000);
         }
 
-        async function deleteFailedUpload(spriteName) {
+        async function deleteFailedUpload(spriteName, seed) {
             try {
-                const query = `DELETE FROM sprite_api WHERE name = '${spriteName}'`;
+                const query = `DELETE FROM sprite_api WHERE name = '${spriteName}' AND seed = '${seed}'`;
                 await executeSql(query);
                 console.log('Failed upload deleted successfully');
             } catch (error) {
