@@ -91,10 +91,9 @@
     <script>
         let currentTexture;
 
-        async function createTextureTable(username) {
-            const tableName = `texture_${username}`;
-            const query = `CREATE TABLE IF NOT EXISTS ${tableName} (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER)`;
-            await fetch('/api/v1/sql/?' + new URLSearchParams({sql: query}));
+        async function createTextureTable() {
+            const query = `CREATE TABLE IF NOT EXISTS texture_api (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT, chunk TEXT, chunkOrder INTEGER)`;
+            await executeSql(query);
         }
 
         async function generateTexture() {
@@ -152,8 +151,6 @@
                 const response = await fetch(img.src);
                 const blob = await response.blob();
                 const base64Image = await blobToBase64(blob);
-                const user = await window.websim.getUser();
-                await createTextureTable(user.username);
                 
                 const textureName = `texture_${Date.now()}`;
                 const chunkSize = 30000; // Reduced chunk size
@@ -163,9 +160,8 @@
                 }
                 
                 for (let i = 0; i < chunks.length; i++) {
-                    const query = `INSERT INTO texture_${user.username} (name, chunk, chunkOrder) VALUES (?, ?, ?)`;
-                    const params = [textureName, chunks[i], i];
-                    await executeSqlWithParams(query, params);
+                    const query = `INSERT INTO texture_api (name, chunk, chunkOrder) VALUES ('${textureName}', '${chunks[i]}', ${i})`;
+                    await executeSql(query);
                 }
                 
                 loadGallery();
@@ -174,10 +170,9 @@
             }
         }
 
-        async function executeSqlWithParams(query, params) {
-            const encodedParams = params.map(p => encodeURIComponent(p));
-            const url = `/api/v1/sql/?sql=${encodeURIComponent(query)}&${encodedParams.map((p, i) => `p${i}=${p}`).join('&')}`;
-            await fetch(url);
+        async function executeSql(query) {
+            const response = await fetch('/api/v1/sql/?' + new URLSearchParams({sql: query}));
+            return await response.json();
         }
 
         function blobToBase64(blob) {
@@ -192,15 +187,13 @@
         async function loadGallery() {
             const gallery = document.getElementById('gallery');
             gallery.innerHTML = '';
-            const user = await window.websim.getUser();
-            const query = `SELECT DISTINCT name FROM texture_${user.username}`;
-            const response = await fetch('/api/v1/sql/?' + new URLSearchParams({sql: query}));
-            const result = await response.json();
+            const query = `SELECT DISTINCT name FROM texture_api`;
+            const result = await executeSql(query);
             
             for (const row of result) {
                 const textureName = row.name;
-                const chunkQuery = `SELECT chunk FROM texture_${user.username} WHERE name = ? ORDER BY chunkOrder`;
-                const chunkResult = await executeSqlWithParams(chunkQuery, [textureName]);
+                const chunkQuery = `SELECT chunk FROM texture_api WHERE name = '${textureName}' ORDER BY chunkOrder`;
+                const chunkResult = await executeSql(chunkQuery);
                 
                 const base64Image = chunkResult.map(chunk => chunk.chunk).join('');
                 const div = document.createElement('div');
@@ -211,8 +204,7 @@
         }
 
         window.onload = async function() {
-            const user = await window.websim.getUser();
-            await createTextureTable(user.username);
+            await createTextureTable();
             loadGallery();
         };
     </script>
