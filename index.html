@@ -638,36 +638,25 @@
         }
 
         function downloadGallerySprite(imageSource, spriteName) {
-            // Create a temporary anchor element
+            // Create download link
             const downloadLink = document.createElement('a');
             downloadLink.href = imageSource;
             
-            // Clean up the sprite name for the filename
-            const fileName = spriteName 
-                ? spriteName.replace(/[^\w\s]/gi, '').substring(0, 30).trim() + '.png' 
-                : 'sprite.png';
-                
-            downloadLink.download = fileName;
+            // Set appropriate filename with .png extension
+            const filename = (spriteName || 'sprite').replace(/[^a-z0-9]/gi, '_').toLowerCase() + '.png';
+            downloadLink.download = filename;
             
-            // Append to the document temporarily
+            // Append to body, click, and remove
             document.body.appendChild(downloadLink);
-            
-            // Trigger the download programmatically
             downloadLink.click();
-            
-            // Clean up
             document.body.removeChild(downloadLink);
             
-            // Show status message
+            // Show success message
             showUploadStatus('Downloading sprite...', 'success');
         }
 
-        function downloadSprite() {
+        async function downloadSprite() {
             const description = document.getElementById('description').value;
-            const fileName = description 
-                ? description.replace(/[^\w\s]/gi, '').substring(0, 30).trim() + '.png'
-                : 'sprite.png';
-                
             downloadGallerySprite(currentSprite, description);
         }
 
