@@ -224,13 +224,20 @@
         <button onclick="changePage(1)">Next</button>
     </div>
     <script>
+        // Initialize WebsimSocket database
+        const room = new WebsimSocket();
+        
         let currentSprite;
         let currentPage = 1;
         const itemsPerPage = 25;
         let currentSeed;
         let conversationHistory = [];
-        // Create a WebsimSocket instance for persistent data storage
-        const room = new WebsimSocket();
+        let totalItems = 0;
+
+        // No need to create table with the new database system
+        async function initialize() {
+            // Nothing needed here now
+        }
 
         async function generateSprite() {
             const spriteSize = document.getElementById('spriteSize').value;
@@ -479,19 +486,21 @@
             ctx.clearRect(0, 0, canvas.width, canvas.height);
             ctx.drawImage(img, 0, 0, img.width, img.height);
             
-            const base64Image = canvas.toDataURL('image/png');
+            const base64Image = canvas.toDataURL('image/png').split(',')[1];
             const description = document.getElementById('description').value;
+            const user = await window.websim.getUser();
             
             try {
                 showUploadStatus('Uploading sprite...', 'info');
                 
-                // Upload using WebsimSocket
-                await room.collection('sprites').create({
+                // Create a sprite record with WebsimSocket
+                await room.collection('sprite').create({
                     description: description,
-                    imageData: base64Image,
-                    size: document.getElementById('spriteSize').value,
-                    colorMode: document.getElementById('colorMode').value,
-                    seed: currentSeed
+                    image_data: base64Image,
+                    width: img.width,
+                    height: img.height,
+                    seed: currentSeed,
+                    color_mode: document.getElementById('colorMode').value
                 });
                 
                 showUploadStatus('Sprite uploaded successfully!', 'success');
@@ -504,24 +513,20 @@
 
         async function loadGallery() {
             try {
-                // Use real-time subscription to get sprite data
-                room.collection('sprites').subscribe(async (sprites) => {
-                    // Sort by newest first (records already come newest first, but double-checking)
-                    const sortedSprites = [...sprites].sort((a, b) => 
-                        new Date(b.created_at) - new Date(a.created_at)
-                    );
-                    
-                    // Apply pagination
-                    const startIndex = (currentPage - 1) * itemsPerPage;
-                    const endIndex = startIndex + itemsPerPage;
-                    const pagedSprites = sortedSprites.slice(startIndex, endIndex);
-                    
-                    await displayGalleryItems(pagedSprites);
-                    updatePagination(sprites.length);
-                });
+                // Get sprites using WebsimSocket, newest first (default behavior)
+                const sprites = room.collection('sprite').getList();
+                const startIdx = (currentPage - 1) * itemsPerPage;
+                const endIdx = startIdx + itemsPerPage;
+                const pageSprites = sprites.slice(startIdx, endIdx);
+                
+                await displayGalleryItems(pageSprites);
+                
+                // Get total count for pagination
+                totalItems = sprites.length;
+                updatePagination();
             } catch (error) {
                 console.error('Error loading gallery:', error);
-                showUploadStatus('Error loading gallery. Please refresh the page.', 'error');
+                showUploadStatus('Error loading gallery. Please try again.', 'error');
             }
         }
 
@@ -536,17 +541,20 @@
                 
                 const img = new Image();
                 img.onload = () => {
+                    const canvas = document.createElement('canvas');
+                    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+                    canvas.width = img.width;
+                    canvas.height = img.height;
+                    ctx.drawImage(img, 0, 0);
+                    convertBackgroundToTransparent(img);
                     div.style.backgroundImage = `url(${img.src})`;
                 };
-                img.src = sprite.imageData;
+                img.src = `data:image/png;base64,${sprite.image_data}`;
                 
                 const downloadBtn = document.createElement('button');
                 downloadBtn.textContent = 'Download';
                 downloadBtn.className = 'download';
-                downloadBtn.onclick = () => downloadGallerySprite(
-                    sprite.imageData.split(',')[1], 
-                    sprite.description
-                );
+                downloadBtn.onclick = () => downloadGallerySprite(sprite.image_data, sprite.description);
                 
                 const avatarDiv = document.createElement('div');
                 avatarDiv.className = 'uploader-avatar';
@@ -555,7 +563,7 @@
                 div.appendChild(downloadBtn);
                 div.appendChild(avatarDiv);
                 
-                // Only show delete button for sprites you created
+                // Only show delete button for the current user's sprites
                 if (currentUser && sprite.username === currentUser.username) {
                     const deleteBtn = document.createElement('button');
                     deleteBtn.textContent = 'Delete';
@@ -571,9 +579,10 @@
         async function deleteSprite(spriteId) {
             if (confirm('Are you sure you want to delete this sprite?')) {
                 try {
-                    await room.collection('sprites').delete(spriteId);
+                    // Delete sprite using WebsimSocket
+                    await room.collection('sprite').delete(spriteId);
                     showUploadStatus('Sprite deleted successfully!', 'success');
-                    // Gallery will automatically update through subscription
+                    loadGallery();
                 } catch (error) {
                     console.error('Error deleting sprite:', error);
                     showUploadStatus('Error deleting sprite. Please try again.', 'error');
@@ -611,72 +620,66 @@
                 const result = JSON.parse(completion.content);
                 const keywords = result.keywords;
                 
-                // Get all sprites
-                const allSprites = room.collection('sprites').getList();
+                // Get all sprites first
+                const allSprites = room.collection('sprite').getList();
                 
-                // Filter sprites based on keywords
+                // Filter sprites by matching description
                 const filteredSprites = allSprites.filter(sprite => {
-                    const description = sprite.description.toLowerCase();
+                    if (!sprite.description) return false;
+                    
+                    // Check if any keyword matches the description
                     return keywords.some(keyword => 
-                        description.includes(keyword.toLowerCase())
-                    );
+                        sprite.description.toLowerCase().includes(keyword.toLowerCase()));
                 });
                 
-                // Sort by newest first
-                const sortedSprites = [...filteredSprites].sort((a, b) => 
-                    new Date(b.created_at) - new Date(a.created_at)
-                );
-                
                 // Apply pagination
-                const startIndex = (currentPage - 1) * itemsPerPage;
-                const endIndex = startIndex + itemsPerPage;
-                const pagedSprites = sortedSprites.slice(startIndex, endIndex);
+                const startIdx = (currentPage - 1) * itemsPerPage;
+                const endIdx = startIdx + itemsPerPage;
+                const pageSprites = filteredSprites.slice(startIdx, endIdx);
                 
-                await displayGalleryItems(pagedSprites);
-                updatePagination(filteredSprites.length);
+                await displayGalleryItems(pageSprites);
+                
+                // Update total for pagination
+                totalItems = filteredSprites.length;
+                updatePagination();
                 
             } catch (error) {
                 console.error('Enhanced search error:', error);
                 // Fall back to basic search
-                const allSprites = room.collection('sprites').getList();
+                const allSprites = room.collection('sprite').getList();
                 const filteredSprites = allSprites.filter(sprite => 
-                    sprite.description.toLowerCase().includes(searchTerm.toLowerCase())
+                    sprite.description && sprite.description.toLowerCase().includes(searchTerm.toLowerCase())
                 );
                 
-                // Sort by newest first
-                const sortedSprites = [...filteredSprites].sort((a, b) => 
-                    new Date(b.created_at) - new Date(a.created_at)
-                );
+                const startIdx = (currentPage - 1) * itemsPerPage;
+                const endIdx = startIdx + itemsPerPage;
+                const pageSprites = filteredSprites.slice(startIdx, endIdx);
                 
-                // Apply pagination
-                const startIndex = (currentPage - 1) * itemsPerPage;
-                const endIndex = startIndex + itemsPerPage;
-                const pagedSprites = sortedSprites.slice(startIndex, endIndex);
+                await displayGalleryItems(pageSprites);
                 
-                await displayGalleryItems(pagedSprites);
-                updatePagination(filteredSprites.length);
+                totalItems = filteredSprites.length;
+                updatePagination();
             }
         }
 
-        function updatePagination(totalItems) {
+        function updatePagination() {
             const totalPages = Math.ceil(totalItems / itemsPerPage);
             document.getElementById('pageInfo').textContent = `Page ${currentPage} of ${totalPages || 1}`;
         }
 
         function changePage(delta) {
-            const allSprites = room.collection('sprites').getList();
-            const totalItems = allSprites.length;
             const totalPages = Math.ceil(totalItems / itemsPerPage);
             
             currentPage += delta;
             if (currentPage < 1) currentPage = 1;
-            if (currentPage > totalPages) currentPage = totalPages || 1;
+            if (currentPage > totalPages) currentPage = totalPages;
             
-            // Gallery will update automatically through the subscription
-            // But we need to trigger a new filter if there's a search term
+            // Refresh with current filter if search is active
             const searchTerm = document.getElementById('searchInput').value.trim();
             if (searchTerm) {
                 searchGallery();
+            } else {
+                loadGallery();
             }
         }
 
@@ -735,8 +738,19 @@
             downloadGallerySprite(base64Image, description);
         }
 
+        // Set up real-time updates
+        function setupRealtimeUpdates() {
+            room.collection('sprite').subscribe(function() {
+                // Only reload gallery if we're on page 1 to avoid disrupting user's pagination
+                if (currentPage === 1) {
+                    loadGallery();
+                }
+            });
+        }
+
         window.onload = async function() {
             loadGoogleFont();
+            setupRealtimeUpdates();
             loadGallery();
         };
 
